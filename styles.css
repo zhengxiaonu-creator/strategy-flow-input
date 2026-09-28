@@ -421,13 +421,18 @@ body.resizing-bottom { cursor:row-resize; }
 .action-chip:hover { background:#fff; box-shadow:var(--shadow-sm); }
 .action-chip.selected { outline:2px solid var(--accent-ring); }
 .node-port {
-  position:absolute; top:50%; width:14px; height:14px; border:3px solid #fff; border-radius:50%; background:var(--accent);
-  box-shadow:0 0 0 1px rgba(210,208,206,.8),var(--shadow-sm); cursor:crosshair; touch-action:none;
+  position:absolute; width:14px; height:14px; border:3px solid #fff; border-radius:50%; background:var(--accent);
+  box-shadow:0 0 0 1px rgba(210,208,206,.8),var(--shadow-sm); touch-action:none;
   transition:transform var(--speed) var(--motion),box-shadow var(--speed) var(--motion);
 }
-.node-port:hover { transform:scale(1.16); box-shadow:0 0 0 4px var(--accent-ring); }
-.node-port.input { left:-8px; }
-.node-port.output { right:-8px; }
+.node-port.top { left:50%; top:-1px; transform:translate(-50%,-50%); cursor:default; }
+.node-port.right { right:-1px; top:50%; transform:translate(50%,-50%); cursor:crosshair; }
+.node-port.bottom { left:50%; bottom:-1px; transform:translate(-50%,50%); cursor:default; }
+.node-port.left { left:-1px; top:50%; transform:translate(-50%,-50%); cursor:crosshair; }
+.node-port.top:hover { transform:translate(-50%,-50%) scale(1.16); box-shadow:0 0 0 4px var(--accent-ring); }
+.node-port.right:hover { transform:translate(50%,-50%) scale(1.16); box-shadow:0 0 0 4px var(--accent-ring); }
+.node-port.bottom:hover { transform:translate(-50%,50%) scale(1.16); box-shadow:0 0 0 4px var(--accent-ring); }
+.node-port.left:hover { transform:translate(-50%,-50%) scale(1.16); box-shadow:0 0 0 4px var(--accent-ring); }
 
 .inspector { display:flex; flex-direction:column; }
 .inspector > .side-block { flex:0 0 auto; }

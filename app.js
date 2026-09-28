@@ -2626,8 +2626,10 @@
           </div>
           <div class="node-id">列 ${escapeHtml(node.columnId || "待确认")}${documentState.trackMode ? ` · 线 ${escapeHtml(node.trackId || "待选择")}` : ""} · 排序 ${escapeHtml(String(node.sortOrder ?? "待确认"))} · 自动编号 ${escapeHtml(node.localId)}</div>
           <div class="node-actions">${chips || "<span class='action-chip'>尚未添加业务内容</span>"}</div>
-          <span class="node-port input" data-port="input" title="目标锚点"></span>
-          <span class="node-port output" data-port="output" title="拖拽到目标卡片创建流转规则"></span>
+          <span class="node-port top" data-port="top" title="上侧锚点（视觉定位）"></span>
+          <span class="node-port right output" data-port="right" title="拖拽到目标卡片创建流转规则"></span>
+          <span class="node-port bottom" data-port="bottom" title="下侧锚点（视觉定位）"></span>
+          <span class="node-port left input" data-port="left" title="目标锚点"></span>
         </article>`;
       }).join("");
     }

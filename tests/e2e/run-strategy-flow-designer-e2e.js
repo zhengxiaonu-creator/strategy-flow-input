@@ -26,6 +26,47 @@ let browser;
 
   assert.equal(await page.locator(".node-card").count(), 3);
   assert.equal(await page.locator('[data-bind$=".localId"]').count(), 0);
+  const cardinalAnchors = await page.evaluate(() => {
+    const card = document.getElementById("node-n1");
+    const cardBox = card.getBoundingClientRect();
+    const center = element => {
+      const box = element.getBoundingClientRect();
+      return {x: box.left + box.width / 2, y: box.top + box.height / 2};
+    };
+    const ports = Object.fromEntries([...card.querySelectorAll(".node-port")]
+      .map(port => [port.dataset.port, center(port)]));
+    const cardCenter = {x: cardBox.left + cardBox.width / 2, y: cardBox.top + cardBox.height / 2};
+    return {
+      total: document.querySelectorAll(".node-card .node-port").length,
+      perCard: card.querySelectorAll(".node-port").length,
+      directions: Object.keys(ports).sort(),
+      outputDirection: card.querySelector(".node-port.output")?.dataset.port,
+      top: {
+        dx: ports.top.x - cardCenter.x,
+        dy: ports.top.y - cardBox.top,
+      },
+      right: {
+        dx: ports.right.x - cardBox.right,
+        dy: ports.right.y - cardCenter.y,
+      },
+      bottom: {
+        dx: ports.bottom.x - cardCenter.x,
+        dy: ports.bottom.y - cardBox.bottom,
+      },
+      left: {
+        dx: ports.left.x - cardBox.left,
+        dy: ports.left.y - cardCenter.y,
+      },
+    };
+  });
+  assert.equal(cardinalAnchors.total, 12);
+  assert.equal(cardinalAnchors.perCard, 4);
+  assert.deepEqual(cardinalAnchors.directions, ["bottom", "left", "right", "top"]);
+  assert.equal(cardinalAnchors.outputDirection, "right");
+  for (const position of ["top", "right", "bottom", "left"]) {
+    assert.ok(Math.abs(cardinalAnchors[position].dx) < 1, `${position} anchor is not on the card edge`);
+    assert.ok(Math.abs(cardinalAnchors[position].dy) < 1, `${position} anchor is not on the card edge`);
+  }
   await page.click("#moreActionsBtn");
   await page.click("#autoLayoutBtn");
   const autoLayoutGeometry = await page.evaluate(() => {
