@@ -1,3 +1,13 @@
+# Version 1.10.0 — 2026-10-06
+
+Release tag: `v1.10.0`
+
+- Add the `wealth_management_product_sales` strategy type (`理财产品销售策略`) under the `product_sales` business scene to the `strategy-taxonomy/2026-09` dictionary.
+- Support bulk assigning card ownership for multi-selected flow cards.
+- Support rebinding edge endpoints by dragging the start / end dots to another card, rewriting only `edges[].from` / `edges[].to`.
+- Render each flow card with four fixed cardinal anchors for more predictable connections.
+- Sync project usage and agent skill documentation.
+
 # Version 1.9.0 — 2026-09-11
 
 Release tag: `v1.9.0`
