@@ -350,6 +350,12 @@
           "status": "active"
         },
         {
+          "code": "wealth_management_product_sales",
+          "label": "理财产品销售策略",
+          "parentCode": "product_sales",
+          "status": "active"
+        },
+        {
           "code": "permission_100k_open",
           "label": "10万资产业务权限开通策略",
           "parentCode": "business_open",
