@@ -50,22 +50,22 @@ versionStatus
 
 ## taxonomy
 
-契约版本：
+当前契约版本：
 
 ```text
-strategy-taxonomy/2026-09
+strategy-taxonomy/2026-10
 ```
 
 ```json
 {
-  "schemaVersion": "strategy-taxonomy/2026-09",
+  "schemaVersion": "strategy-taxonomy/2026-10",
   "tagSelections": [
     {
       "fieldCode": "strategyType",
       "values": [
         {
-          "code": "asset_upgrade_deposit",
-          "parentCode": "asset_promotion"
+          "code": "new_customer_deposit",
+          "parentCode": "new_customer_service"
         }
       ]
     }
@@ -73,7 +73,7 @@ strategy-taxonomy/2026-09
   "freeTextTags": [
     {
       "fieldCode": "strategySubtype",
-      "value": "资产提升专项策略"
+        "value": "新开客群入金专项策略"
     }
   ],
   "customTagProposals": []
@@ -82,14 +82,19 @@ strategy-taxonomy/2026-09
 
 规则：
 
-1. `code` 是唯一持久化稳定值；`label` 仅展示，可省略。
+1. `code` 是唯一持久化稳定值；`label` 仅展示，可省略。若提交 `label`，必须等于该 `code` 在同版本字典中的 `label`，否则返回 `TAG_LABEL_MISMATCH`。
 2. 未知 code 拒绝，不会自动转为自定义标签。
-3. 子标签必须携带字典要求的 `parentCode`。
-4. `assetRange -> customerClass`、`strategyType -> businessScene`、`touchMethod -> touchScene` 必须满足父子映射。
-5. 每个已选父标签至少要有一个对应子标签。
-6. `unlimited` 只能配 `generic`，且不能与具体资产区间同选。
-7. `unspecified` 风险等级不能与 C1-C5 同选。
-8. 自定义标签只允许提案，不允许调用方生成 code；审批前阻断后续处理。
+3. `status=disabled` 的 code 保留在字典和 Schema 中，但 UI 不展示，导入 / 校验 / 新建 / 复制后编辑均返回 `TAG_CODE_INACTIVE`；不得自动映射到其他 code。
+4. 子标签必须携带字典要求的 `parentCode`。
+5. `assetRange -> customerClass`、`strategyType -> businessScene`、`touchMethod -> touchScene` 必须满足父子映射。
+6. 每个已选父标签至少要有一个对应子标签。
+7. `unlimited` 只能配 `generic`，且不能与具体资产区间同选。
+8. `unspecified` 风险等级不能与 C1-C5 同选。
+9. 自定义标签只允许提案，不允许调用方生成 code；审批前阻断后续处理。
+
+2026-10 的稳定 code 只改展示名，不改业务身份：`generic / 新开客群`、`new_customer_service / 入金激活`、`new_customer_deposit / 入金策略`、`wealth_management_product_sales / 产品配置策略`。携带 2026-09 旧展示名提交时以 `TAG_LABEL_MISMATCH` 阻断。
+
+`strategy-taxonomy/2026-09` 保留为可读历史契约：导入后 `schemaVersion`、原 label 和原结构不变；只有业务人员在编辑器中显式重新选择标签，才切换到 2026-10。禁止把 `user_activation` 映射为 `new_customer_service`，也禁止把 `tail_customer_operation` 映射为 `new_customer_deposit`。
 
 ## metadata companion
 

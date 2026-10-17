@@ -1,3 +1,14 @@
+# Version 1.11.0 — 2026-10-17
+
+Release tag: `v1.11.0` (pending PR acceptance)
+
+- Add the `strategy-taxonomy/2026-10` dictionary while retaining read-only `strategy-taxonomy/2026-09` compatibility.
+- Rename stable codes by label only: `generic` to `新开客群`, `new_customer_service` to `入金激活`, `new_customer_deposit` to `入金策略`, and `wealth_management_product_sales` to `产品配置策略`.
+- Disable obsolete business scenes and strategy types in the dictionary, hide them from editor choices, and block their import/export with `TAG_CODE_INACTIVE`.
+- Validate supplied labels against the dictionary version and block stale labels with `TAG_LABEL_MISMATCH`.
+- Keep historical 2026-09 taxonomy data on its original version and labels; editor selection is the explicit migration trigger.
+- Update current 0.8 and Agent examples, UI loading, protocol documentation, and round-trip coverage.
+
 # Version 1.10.0 — 2026-10-06
 
 Release tag: `v1.10.0`

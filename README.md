@@ -150,8 +150,10 @@ index.html
 
 - Design Schema：`schema/strategy-flow-input.schema.json`（`strategy-flow-input/0.8`）
 - Metadata Schema：`schema/strategy-flow-registration-metadata-2.0.schema.json`
-- Taxonomy Schema：`schema/strategy-taxonomy-2026-09.schema.json`
-- Taxonomy 字典：`schema/strategy-taxonomy-2026-09.json`
+- Taxonomy Schema：`schema/strategy-taxonomy-2026-10.schema.json`
+- Taxonomy 字典：`schema/strategy-taxonomy-2026-10.json`
+- Taxonomy 2026-09 历史 Schema：`schema/strategy-taxonomy-2026-09.schema.json`
+- Taxonomy 2026-09 历史字典：`schema/strategy-taxonomy-2026-09.json`
 - 0.2 示例：`examples/contracts/strategy-flow-input-0.2.json`
 - 0.3 历史示例：`examples/contracts/strategy-flow-input-0.3.json`
 - 0.4 历史示例：`examples/contracts/strategy-flow-input-0.4.json`
@@ -224,15 +226,18 @@ validation         导出时计算；导入时忽略并重算
 
 - `strategyActions[].touchScenes` 是动作局部多选，存储 `{code}`。
 - `strategyActions[].touchMethods` 是动作局部多选，存储 `{code, parentCode}`。
-- 只能引用 `strategy-taxonomy/2026-09` 中已审批的 code，不保存 label 或自由文本。
+- 只能引用 `strategy-taxonomy/2026-10` 中已审批的 code，不保存 label 或自由文本。
 - 动作选择必须落在全局策略标签已选范围内；每个已选触达场景至少选择一个触达方式。
 - 页面使用自定义多选下拉框；取消场景会级联移除该场景下的方式，一次交互只生成一条撤销记录。
 - 新增触达场景 / 方式仍走全局 `customTagProposals`，审批前不会出现在动作可选值中。
 
 ### Taxonomy 规则
 
-- 契约版本：`strategy-taxonomy/2026-09`。
-- `code` 是唯一持久化稳定值；`label` 只用于展示，提交时可不带。
+- 契约版本：`strategy-taxonomy/2026-10`；`strategy-taxonomy/2026-09` 仅作为历史数据可读版本保留。
+- `code` 是唯一持久化稳定值；`label` 只用于展示，提交时可不带；一旦提交 `label`，必须与同版本字典一致，否则 `TAG_LABEL_MISMATCH`。
+- `status=disabled` 的 code 保留在契约中，但 UI 隐藏，导入 / 校验 / 新建 / 复制后编辑均以 `TAG_CODE_INACTIVE` 阻断，不做自动映射。
+- 2026-10 重命名稳定 code：`generic / 新开客群`、`new_customer_service / 入金激活`、`new_customer_deposit / 入金策略`、`wealth_management_product_sales / 产品配置策略`。
+- 历史 2026-09 导入保留原 `schemaVersion`、label 和结构；编辑器中显式重新选择标签才切换到 2026-10。
 - `lifecycle`、`customerClass`、`assetRange`、`riskLevel`、`touchScene`、`touchMethod` 为多选。
 - `businessScene` 为单选。
 - `strategyType` 是真正的二级策略类型，多选，不再等于业务场景。

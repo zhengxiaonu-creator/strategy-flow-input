@@ -20,6 +20,8 @@ const required = [
   "contracts/strategy-flow-registration-metadata-2.0.schema.json",
   "contracts/strategy-taxonomy-2026-09.json",
   "contracts/strategy-taxonomy-2026-09.js",
+  "contracts/strategy-taxonomy-2026-10.json",
+  "contracts/strategy-taxonomy-2026-10.js",
   "contracts/strategy-agent-response-0.1.schema.json",
   "contracts/strategy-agent-source-manifest-0.1.schema.json",
   "contracts/strategy-agent-evidence-corpus-0.1.schema.json",
@@ -69,7 +71,7 @@ for (const relativePath of required) {
 
 const packageJson = readJson("package.json");
 assert(packageJson.name === "strategy-flow-input", "Unexpected package name");
-assert(packageJson.version === "1.10.0", "Package version must be 1.10.0");
+assert(packageJson.version === "1.11.0", "Package version must be 1.11.0");
 assert(packageJson.files.includes("contracts"), "Package must include authority contracts");
 assert(packageJson.bin?.["strategy-flow-input"] === "./bin/strategy-flow-input.js", "Missing CLI bin entry");
 
@@ -112,7 +114,7 @@ for (const relativePath of required.filter(item => item.startsWith("skills/"))) 
   assert(!/\b(TODO|FIXME|PLACEHOLDER)\b/.test(fs.readFileSync(path.join(root, relativePath), "utf8")), `Agent skill contains unfinished marker: ${relativePath}`);
 }
 
-for (const script of ["app.js", "bin/strategy-flow-input.js", "contracts/strategy-taxonomy-2026-09.js", "scripts/test.js"]) {
+for (const script of ["app.js", "bin/strategy-flow-input.js", "contracts/strategy-taxonomy-2026-09.js", "contracts/strategy-taxonomy-2026-10.js", "scripts/test.js"]) {
   const result = spawnSync(process.execPath, ["--check", path.join(root, script)], {stdio: "inherit"});
   assert(result.status === 0, `Syntax check failed: ${script}`);
 }
@@ -136,6 +138,10 @@ for (const relativePath of [
   "contracts/strategy-flow-registration-metadata-2.0.schema.json",
   "contracts/strategy-taxonomy-2026-09.schema.json",
   "contracts/strategy-taxonomy-2026-09.json",
+  "contracts/strategy-taxonomy-2026-10.schema.json",
+  "contracts/strategy-taxonomy-2026-10.json",
+  "schema/strategy-taxonomy-2026-10.schema.json",
+  "schema/strategy-taxonomy-2026-10.json",
   "examples/contracts/strategy-flow-input-0.2.json",
   "examples/contracts/strategy-flow-input-0.3.json",
   "examples/contracts/strategy-flow-input-0.4.json",
@@ -199,6 +205,144 @@ for (const key of ["strategy", "columns", "nodes", "edges", "strategyActions", "
 }
 assert(JSON.stringify(roundTripped.taxonomy.selections) === JSON.stringify(canonical.taxonomy.selections), "0.2 -> 0.7 taxonomy round-trip failed");
 assert(roundTripped.taxonomy.strategySubtype === canonical.taxonomy.strategySubtype, "0.2 -> 0.7 free-text round-trip failed");
+assert(canonical.taxonomy.schemaVersion === "strategy-taxonomy/2026-09", "Historical 2026-09 taxonomy must not be silently upgraded");
+assert(canonical.taxonomy.selections.customerClass[0].label === "通用客群", "Historical 2026-09 labels must be preserved");
+assert(exported.taxonomy.schemaVersion === "strategy-taxonomy/2026-09", "Historical taxonomy export must stay on 2026-09 until explicitly edited");
+assert(isDeepStrictEqual(exported.taxonomy, externalDesign.taxonomy), "Historical 2026-09 taxonomy structure and labels must round-trip unchanged");
+
+const taxonomySchema1010 = readJson("contracts/strategy-taxonomy-2026-10.schema.json");
+const taxonomy1010 = readJson("contracts/strategy-taxonomy-2026-10.json");
+assert(isDeepStrictEqual(taxonomySchema1010, readJson("schema/strategy-taxonomy-2026-10.schema.json")), "Taxonomy schema copies must stay identical");
+assert(isDeepStrictEqual(taxonomy1010, readJson("schema/strategy-taxonomy-2026-10.json")), "Taxonomy dictionary copies must stay identical");
+assert(taxonomySchema1010.properties.schemaVersion.const === "strategy-taxonomy/2026-10", "Taxonomy 2026-10 schema must pin its version");
+assert(isDeepStrictEqual(require(path.join(root, "contracts/strategy-taxonomy-2026-10.js")), taxonomy1010), "Browser taxonomy bundle must match the authority JSON");
+assert(taxonomy1010.schemaVersion === "strategy-taxonomy/2026-10", "Taxonomy contract version failed");
+assert(taxonomy1010.fields.length > 0, "Taxonomy fields must not be empty");
+const taxonomyFieldCodes = new Set();
+for (const field of taxonomy1010.fields) {
+  assert(!taxonomyFieldCodes.has(field.fieldCode), `Duplicate taxonomy field: ${field.fieldCode}`);
+  taxonomyFieldCodes.add(field.fieldCode);
+  assert(["single", "multi", "free_text"].includes(field.cardinality), `Invalid taxonomy cardinality: ${field.fieldCode}`);
+  assert(typeof field.required === "boolean" && field.customProposals, `Invalid taxonomy field shape: ${field.fieldCode}`);
+  if (field.cardinality === "free_text") continue;
+  assert(Array.isArray(field.values) && field.values.length > 0, `Taxonomy field lacks values: ${field.fieldCode}`);
+  const valueCodes = new Set();
+  for (const value of field.values) {
+    assert(!valueCodes.has(value.code), `Duplicate taxonomy value: ${field.fieldCode}/${value.code}`);
+    valueCodes.add(value.code);
+    assert(typeof value.label === "string" && value.label.length > 0, `Taxonomy label missing: ${field.fieldCode}/${value.code}`);
+    assert(["active", "disabled"].includes(value.status), `Taxonomy status invalid: ${field.fieldCode}/${value.code}`);
+  }
+}
+assert(taxonomySchema1010.$defs.fieldCode.pattern === "^[a-z][a-zA-Z0-9_]*$", "Taxonomy field code schema failed");
+assert(taxonomySchema1010.$defs.tagCode.pattern === "^[A-Za-z0-9][A-Za-z0-9_.-]*$", "Taxonomy tag code schema failed");
+
+const renamedLabels = new Map([
+  ["generic", "新开客群"],
+  ["new_customer_service", "入金激活"],
+  ["new_customer_deposit", "入金策略"],
+  ["wealth_management_product_sales", "产品配置策略"],
+]);
+for (const [code, label] of renamedLabels) {
+  const definition = taxonomy1010.fields.flatMap(field => field.values ?? []).find(value => value.code === code);
+  assert(definition?.label === label && definition.status === "active", `Renamed taxonomy label failed: ${code}`);
+}
+const disabledTaxonomyCodes = [
+  "user_activation", "asset_promotion", "tail_customer_operation", "asset_downgrade_alert",
+  "asset_upgrade_deposit", "asset_downgrade_defense", "customer_churn_alert", "mass_customer_retention",
+  "public_fund_sales", "private_fund_sales", "asset_allocation_sales", "node_marketing",
+  "wecom_operation", "wecom_migration",
+];
+const taxonomyDefinition = code => {
+  const field = taxonomy1010.fields.find(item => (item.values ?? []).some(value => value.code === code));
+  const value = field.values.find(item => item.code === code);
+  return {field, value};
+};
+for (const code of disabledTaxonomyCodes) {
+  const {field, value} = taxonomyDefinition(code);
+  assert(field && value.status === "disabled", `Disabled taxonomy status failed: ${code}`);
+}
+
+const currentTaxonomyDesign = readJson("examples/contracts/strategy-flow-input-0.8-no-track.json");
+const currentTaxonomyCanonical = designer.normalizeDocument(currentTaxonomyDesign);
+const currentTaxonomyReview = designer.validateDocument(currentTaxonomyCanonical);
+assert(currentTaxonomyCanonical.taxonomy.schemaVersion === designer.TAXONOMY_SCHEMA_VERSION, "Current documents must default to taxonomy 2026-10");
+assert(!currentTaxonomyReview.errors.some(error => error.path.startsWith("taxonomy")), `Current taxonomy labels unexpectedly invalid: ${JSON.stringify(currentTaxonomyReview.errors.filter(error => error.path.startsWith("taxonomy")))}`);
+const selectedTaxonomyValue = (documentValue, code) => Object.values(documentValue.taxonomy.selections)
+  .flat()
+  .find(value => value.code === code);
+for (const code of ["generic", "new_customer_service", "new_customer_deposit"]) {
+  assert(selectedTaxonomyValue(currentTaxonomyCanonical, code)?.label === renamedLabels.get(code), `Current valid code and label failed: ${code}`);
+}
+const productSalesDesign = clone(currentTaxonomyDesign);
+productSalesDesign.taxonomy.tagSelections = productSalesDesign.taxonomy.tagSelections.map(selection => {
+  if (selection.fieldCode === "businessScene") return {fieldCode: "businessScene", values: [{code: "product_sales", label: "产品销售"}]};
+  if (selection.fieldCode === "strategyType") return {fieldCode: "strategyType", values: [{code: "wealth_management_product_sales", parentCode: "product_sales", label: "产品配置策略"}]};
+  return selection;
+});
+const productSalesReview = designer.validateDocument(productSalesDesign);
+assert(!productSalesReview.errors.some(error => error.path.startsWith("taxonomy")), `Product-sales taxonomy unexpectedly invalid: ${JSON.stringify(productSalesReview.errors.filter(error => error.path.startsWith("taxonomy")))}`);
+assert(selectedTaxonomyValue(designer.normalizeDocument(productSalesDesign), "wealth_management_product_sales").label === "产品配置策略", "Current product-sales label failed");
+const currentTaxonomyExport = designer.toExportDocument(currentTaxonomyCanonical);
+assert(currentTaxonomyExport.taxonomy.schemaVersion === "strategy-taxonomy/2026-10", "New export must use taxonomy 2026-10");
+assert(isDeepStrictEqual(designer.toExportDocument(designer.normalizeDocument(currentTaxonomyExport)).taxonomy, currentTaxonomyExport.taxonomy), "2026-10 taxonomy must round-trip unchanged");
+
+const staleLabels = new Map([
+  ["generic", "通用客群"],
+  ["new_customer_service", "新客服务"],
+  ["new_customer_deposit", "新客入金"],
+  ["wealth_management_product_sales", "理财产品销售策略"],
+]);
+for (const code of staleLabels.keys()) {
+  const staleLabelDesign = clone(code === "wealth_management_product_sales" ? productSalesDesign : currentTaxonomyDesign);
+  staleLabelDesign.taxonomy.tagSelections.forEach(selection => {
+    selection.values.forEach(value => {
+      if (value.code === code) value.label = staleLabels.get(code);
+    });
+  });
+  const staleLabelReview = designer.validateDocument(staleLabelDesign);
+  assert(staleLabelReview.errors.some(error => error.code === "TAG_LABEL_MISMATCH" && error.message.includes(staleLabels.get(code))), `Stale label must fail for ${code}`);
+  if (code === "generic") {
+    const staleLabelGate = designer.outputContractGate({...staleLabelDesign, registrationMetadata: metadata});
+    assert(staleLabelGate.blocking.some(error => error.code === "TAG_LABEL_MISMATCH"), "Stale taxonomy label must block export");
+  }
+}
+
+for (const code of disabledTaxonomyCodes) {
+  const disabledImport = clone(currentTaxonomyDesign);
+  const {field, value} = taxonomyDefinition(code);
+  const selection = {fieldCode: field.fieldCode, values: [{code, label: value.label}]};
+  if (value.parentCode) selection.values[0].parentCode = value.parentCode;
+  if (field.fieldCode === "strategyType") {
+    disabledImport.taxonomy.tagSelections = disabledImport.taxonomy.tagSelections.map(item => {
+      if (item.fieldCode === "businessScene") return {fieldCode: "businessScene", values: [{code: value.parentCode, label: taxonomyDefinition(value.parentCode).value.label}]};
+      if (item.fieldCode === "strategyType") return selection;
+      return item;
+    });
+  } else {
+    disabledImport.taxonomy.tagSelections = disabledImport.taxonomy.tagSelections.map(item => item.fieldCode === field.fieldCode ? selection : item);
+  }
+  const review = designer.validateDocument(disabledImport);
+  assert(review.errors.some(error => error.code === "TAG_CODE_INACTIVE" && error.path.startsWith("taxonomy.tagSelections")), `Disabled taxonomy code must be rejected: ${code}`);
+  if (code === "user_activation") {
+    assert(review.errors.some(error => error.code === "TAG_CODE_INACTIVE" && error.path === "taxonomy.tagSelections.businessScene[0].code"), "Disabled import error must point to the concrete taxonomy JSON path");
+    const disabledGate = designer.outputContractGate({...disabledImport, registrationMetadata: metadata});
+    assert(disabledGate.blocking.some(error => error.code === "TAG_CODE_INACTIVE"), "Disabled taxonomy code must block import/export");
+  }
+  assert(designer.normalizeDocument(disabledImport).taxonomy.selections[field.fieldCode][0].code === code, `Disabled code must not be silently remapped: ${code}`);
+}
+
+const visibleBusinessScenes = designer.selectableTaxonomyValues("businessScene").map(value => value.code);
+assert(!visibleBusinessScenes.includes("user_activation") && !visibleBusinessScenes.includes("asset_promotion"), "Disabled business scenes must be hidden from UI choices");
+for (const [sceneCode, expectedTypes] of [
+  ["new_customer_service", ["new_customer_deposit"]],
+  ["product_sales", ["value_added_tool_sales", "premium_advisory_sales", "wealth_management_product_sales"]],
+  ["user_operations", ["basic_service"]],
+]) {
+  const visibleTypes = designer.selectableTaxonomyValues("strategyType", [], [{code: sceneCode, parentCode: null}]).map(value => value.code);
+  assert(isDeepStrictEqual(visibleTypes, expectedTypes), `Active strategy-type cascade failed: ${sceneCode}`);
+}
+assert(designer.selectableTaxonomyValues("strategyType").every(value => value.status === "active"), "Disabled strategy types must be hidden from UI choices");
 
 const classificationDesign = readJson("examples/contracts/strategy-flow-input-0.7.json");
 const classificationCanonical = designer.normalizeDocument(classificationDesign);
@@ -255,6 +399,10 @@ assert(isDeepStrictEqual(movedLayoutRoundTrip.nodes.map(node => [node.localId, n
 
 const authoritySchema = readJson("contracts/strategy-flow-input-0.8.schema.json");
 assert(authoritySchema.properties.schemaVersion.const === "strategy-flow-input/0.8", "0.8 schema must pin its version");
+assert(isDeepStrictEqual(
+  authoritySchema.$defs.taxonomy.properties.schemaVersion.enum,
+  ["strategy-taxonomy/2026-09", "strategy-taxonomy/2026-10"],
+), "0.8 schema must support historical and current taxonomy versions");
 assert(authoritySchema.properties.tracks.minItems === 1 && authoritySchema.properties.tracks.items.$ref === "#/$defs/track", "0.8 schema must define non-empty optional tracks");
 assert(authoritySchema.$defs.track.required.join(",") === "localId,name,sortOrder", "0.8 track required fields failed");
 assert(authoritySchema.$defs.node.properties.trackId.$ref === "#/$defs/localId", "0.8 node trackId must be a localId reference");
@@ -750,15 +898,15 @@ assert(errorCodeSet.has(agentErrorResponse.error.code), "Error response code mus
 // one-time approval tokens, audit-backed case state, and the page gate.
 const {executeCommand, Store} = require(path.join(root, "agent"));
 const {buildDocx, buildXlsx, buildPptx} = require(path.join(root, "tests/fixtures/agent/office-fixtures.js"));
-const taxonomyContract = readJson("contracts/strategy-taxonomy-2026-09.json");
+const taxonomyContract = readJson("contracts/strategy-taxonomy-2026-10.json");
 const agentStoreDir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "strategy-agent-test-"));
 const agentStore = new Store(agentStoreDir);
 const agentCaseId = "AG-TEST-001";
 const fixtureDocx = buildDocx({
   paragraphs: [
-    {text: "通用客群激活策略", style: "Heading1"},
-    {text: "面向存量通用客群，资产区间不限资产，风险等级不设分风险等级；通过 APP触达 的 站内信 在启动日触达，以通用权益引导完成关键行为。"},
-    {text: "业务场景为用户激活，策略类型为长尾客户运营策略。负责人：张三；提交人：李四；团队：数字金融总部客群经营与服务团队。"},
+    {text: "新开客群入金激活策略", style: "Heading1"},
+    {text: "面向存量新开客群，资产区间不限资产，风险等级不设分风险等级；通过 APP触达 的 站内信 在启动日触达，以通用权益引导完成关键行为。"},
+    {text: "业务场景为入金激活，策略类型为入金策略。负责人：张三；提交人：李四；团队：数字金融总部客群经营与服务团队。"},
   ],
 });
 const fixtureXlsx = buildXlsx({
@@ -794,7 +942,7 @@ assert(parseEnvelope.status === "ok" && !parseEnvelope.replayed, `Agent parse fa
 assert(parseEnvelope.data.caseId === agentCaseId, "Explicit workspace id must be echoed in parse response");
 assert(parseEnvelope.data.manifest.files.every(file => file.parserStatus === "parsed"), "All fixture formats must parse");
 const parsedCorpus = parseEnvelope.data.corpus;
-assert(parsedCorpus.fragments.some(fragment => fragment.fragmentType === "heading" && fragment.text === "通用客群激活策略"), "docx heading not parsed");
+assert(parsedCorpus.fragments.some(fragment => fragment.fragmentType === "heading" && fragment.text === "新开客群入金激活策略"), "docx heading not parsed");
 assert(parsedCorpus.fragments.some(fragment => fragment.fragmentType === "sheet" && fragment.table?.name === "流程节点"), "xlsx sheet not parsed");
 assert(parsedCorpus.fragments.some(fragment => fragment.fragmentType === "slide" && fragment.slide?.slideNumber === 1), "pptx slide not parsed");
 assert(parsedCorpus.fragments.some(fragment => fragment.fragmentType === "paragraph" && fragment.text.includes("负责人：张三")), "markdown paragraph not parsed");
@@ -812,7 +960,7 @@ assert(generatedDraft.candidate.schemaVersion === "strategy-flow-input/0.8", "Of
 assert(generatedDraft.candidate.nodes.every(node => !("displayName" in node)), "Offline stub must omit removed displayName");
 assert(!("tracks" in generatedDraft.candidate) && generatedDraft.candidate.nodes.every(node => !("trackId" in node)), "Offline stub must generate no-track 0.8 without inferring Tracks");
 const selectedTaxonomy = new Map(generatedDraft.candidate.taxonomy.tagSelections.map(selection => [selection.fieldCode, selection.values.map(value => value.code)]));
-for (const [fieldCode, codes] of [["lifecycle", "existing"], ["customerClass", "generic"], ["assetRange", "unlimited"], ["riskLevel", "unspecified"], ["businessScene", "user_activation"], ["strategyType", "tail_customer_operation"], ["touchScene", "app"], ["touchMethod", "in_app_message"]]) {
+for (const [fieldCode, codes] of [["lifecycle", "existing"], ["customerClass", "generic"], ["assetRange", "unlimited"], ["riskLevel", "unspecified"], ["businessScene", "new_customer_service"], ["strategyType", "new_customer_deposit"], ["touchScene", "app"], ["touchMethod", "in_app_message"]]) {
   assert(selectedTaxonomy.get(fieldCode)?.[0] === codes, `Stub taxonomy match failed: ${fieldCode}`);
 }
 assert(generatedDraft.candidate.nodes.length === 3 && generatedDraft.candidate.edges.length === 2, "Stub must build graph from flow table");
@@ -937,6 +1085,7 @@ for (const id of [
   assert(indexHtml.includes(`id="${id}"`), `Missing interaction element: ${id}`);
 }
 assert(indexHtml.includes("strategy-taxonomy-2026-09.js"), "Designer page must load the taxonomy contract");
+assert(indexHtml.includes("strategy-taxonomy-2026-10.js"), "Designer page must load the current taxonomy contract");
 assert(!indexHtml.includes("paradigm-icon"), "Paradigm icon decoration must stay removed");
 assert(!indexHtml.includes("objectView"), "Current-object editing must stay in the right high-frequency panel");
 assert(indexHtml.includes("openRegistrationDrawerBtn"), "Registration configuration must be reachable from the top bar");

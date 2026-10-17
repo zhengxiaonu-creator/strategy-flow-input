@@ -18,7 +18,8 @@
   const SCHEMA_VERSION = SCHEMA_VERSION_0_8;
   const SUPPORTED_SCHEMA_VERSIONS = [SCHEMA_VERSION_0_1, SCHEMA_VERSION_0_2, SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8];
   const METADATA_SCHEMA_VERSION = "strategy-flow-registration-metadata/2.0";
-  const TAXONOMY_SCHEMA_VERSION = "strategy-taxonomy/2026-09";
+  const TAXONOMY_SCHEMA_VERSION = "strategy-taxonomy/2026-10";
+  const LEGACY_TAXONOMY_SCHEMA_VERSION = "strategy-taxonomy/2026-09";
   const STORAGE_KEY = "ebscn.strategy-flow-designer.draft.v0";
   const LAYOUT_STORAGE_KEY = "ebscn.strategy-flow-designer.layout.v0";
   const NORMAL_OFFSET_LIMIT = 4800;
@@ -43,6 +44,8 @@
     "TAXONOMY_FIELD_REQUIRED",
     "TAG_FIELD_REQUIRED",
     "TAG_CODE_INVALID",
+    "TAG_CODE_INACTIVE",
+    "TAG_LABEL_MISMATCH",
     "TAG_PROPOSAL_FIELD_REQUIRED",
     "TAG_PROPOSAL_FIELD_INVALID",
     "TIME_REQUIRED",
@@ -101,10 +104,25 @@
     ["not_happened", "未发生"],
     ["no_requirement", "无行为要求"],
   ];
-  const TAXONOMY_CONTRACT = typeof window !== "undefined" && window.STRATEGY_TAXONOMY_2026_09
+  const TAXONOMY_CONTRACT = typeof window !== "undefined" && window.STRATEGY_TAXONOMY_2026_10
+    ? window.STRATEGY_TAXONOMY_2026_10
+    : require("./contracts/strategy-taxonomy-2026-10");
+  const LEGACY_TAXONOMY_CONTRACT = typeof window !== "undefined" && window.STRATEGY_TAXONOMY_2026_09
     ? window.STRATEGY_TAXONOMY_2026_09
     : require("./contracts/strategy-taxonomy-2026-09");
+  const TAXONOMY_CONTRACTS = new Map([
+    [TAXONOMY_SCHEMA_VERSION, TAXONOMY_CONTRACT],
+    [LEGACY_TAXONOMY_SCHEMA_VERSION, LEGACY_TAXONOMY_CONTRACT],
+  ]);
   const TAXONOMY_FIELDS = new Map(TAXONOMY_CONTRACT.fields.map(field => [field.fieldCode, field]));
+  function taxonomyContext(schemaVersion) {
+    const contract = TAXONOMY_CONTRACTS.get(schemaVersion) ?? TAXONOMY_CONTRACT;
+    return {
+      contract,
+      fields: new Map(contract.fields.map(field => [field.fieldCode, field])),
+    };
+  }
+
   const LEGACY_BUSINESS_SCENES = new Map([
     ["新客服务", "new_customer_service"],
     ["用户激活", "user_activation"],
@@ -114,7 +132,7 @@
     ["业务开通", "business_open"],
     ["用户运营", "user_operations"],
   ]);
-  const LEGACY_STRATEGY_TYPES = new Map([...TAXONOMY_FIELDS.get("strategyType").values]
+  const LEGACY_STRATEGY_TYPES = new Map([...taxonomyContext(LEGACY_TAXONOMY_SCHEMA_VERSION).fields.get("strategyType").values]
     .map(value => [value.label, value]));
 
   const clean = value => String(value ?? "").trim();
@@ -167,10 +185,14 @@
 
   function normalizeTagSelection(value) {
     const source = value && typeof value === "object" ? value : {};
-    return {
+    const normalized = {
       code: string(source.code),
       parentCode: typeof source.parentCode === "string" ? clean(source.parentCode) : null,
     };
+    // Labels are optional in the wire contract, but retaining one is essential
+    // for 2026-09 reads: stripping it would silently lose the historical value.
+    if (source.label !== undefined) normalized.label = string(source.label);
+    return normalized;
   }
 
   function normalizeCustomTagProposal(value) {
@@ -222,7 +244,9 @@
       ? [{ code: legacyType.code, parentCode: legacyType.parentCode }]
       : [];
     return normalizeTaxonomy({
-      schemaVersion: TAXONOMY_SCHEMA_VERSION,
+      // 0.1 predates taxonomy; its sidecar labels belong to the 2026-09
+      // dictionary. An explicit editor selection is required to move forward.
+      schemaVersion: LEGACY_TAXONOMY_SCHEMA_VERSION,
       tagSelections: [
         businessScene ? { fieldCode: "businessScene", values: [{ code: businessScene }] } : null,
         strategyTypes.length ? { fieldCode: "strategyType", values: strategyTypes } : null,
@@ -239,15 +263,15 @@
       .map(fieldCode => ({
         fieldCode,
         values: taxonomy.selections[fieldCode].map(value => {
-          const definition = TAXONOMY_FIELDS.get(fieldCode).values.find(item => item.code === value.code);
           const result = { code: value.code };
-          if (definition?.parentCode !== undefined) result.parentCode = value.parentCode;
+          if (value.parentCode !== null && value.parentCode !== undefined) result.parentCode = value.parentCode;
+          if (value.label !== undefined && value.label !== "") result.label = value.label;
           return result;
         }),
       }))
       .filter(selection => selection.values.length);
     return {
-      schemaVersion: TAXONOMY_SCHEMA_VERSION,
+      schemaVersion: taxonomy.schemaVersion,
       tagSelections,
       freeTextTags: [{
         fieldCode: "strategySubtype",
@@ -265,6 +289,18 @@
         return result;
       }),
     };
+  }
+
+  function selectableTaxonomyValues(fieldCode, selectedValues = [], parentValues = []) {
+    const field = TAXONOMY_FIELDS.get(fieldCode);
+    if (!field) return [];
+    const selectedCodes = new Set(selectedValues.map(value => value.code));
+    const parentCodes = field.parentFieldCode
+      ? new Set(parentValues.map(value => value.code).filter(Boolean))
+      : null;
+    return field.values
+      .filter(value => value.status === "active")
+      .filter(value => !parentCodes || parentCodes.has(value.parentCode) || selectedCodes.has(value.code));
   }
 
   function normalizeColumn(value) {
@@ -708,13 +744,14 @@
     ["schemaVersion", "tagSelections", "freeTextTags", "customTagProposals"].forEach(key => {
       if (source.taxonomy?.[key] === undefined) errors.push(issue("TAXONOMY_FIELD_REQUIRED", `taxonomy 必填字段缺失：${key}`, `taxonomy.${key}`));
     });
+    const externalTaxonomy = taxonomyContext(source.taxonomy?.schemaVersion);
     array(source.taxonomy?.tagSelections).forEach((selection, index) => {
       const base = `taxonomy.tagSelections[${index}]`;
       if (!clean(selection?.fieldCode)) errors.push(issue("TAG_FIELD_REQUIRED", "标签选择缺少 fieldCode", `${base}.fieldCode`));
       if (!Array.isArray(selection?.values) || !selection.values.length) errors.push(issue("TAG_FIELD_REQUIRED", "标签选择至少需要一个值", `${base}.values`));
       array(selection?.values).forEach((value, valueIndex) => {
         if (!clean(value?.code)) errors.push(issue("TAG_CODE_INVALID", "标签 code 不能为空", `${base}.values[${valueIndex}].code`));
-        const field = TAXONOMY_FIELDS.get(clean(selection?.fieldCode));
+      const field = externalTaxonomy.fields.get(clean(selection?.fieldCode));
         const definition = field?.values.find(item => item.code === clean(value?.code));
         if (definition && clean(value?.label) && clean(value?.label) !== definition.label) {
           errors.push(issue("TAG_LABEL_MISMATCH", `标签 label 与字典不一致：${value.label}`, `${base}.values[${valueIndex}].label`));
@@ -915,14 +952,20 @@
       errors.push(issue("REGISTRATION_CASE_ID_INVALID", "提交注册 CaseID 与正式策略编号必须是两个不同标识", "strategy.registrationCaseId"));
     }
 
-    if (doc.taxonomy.schemaVersion !== TAXONOMY_SCHEMA_VERSION) {
-      errors.push(issue("TAXONOMY_VERSION_UNSUPPORTED", `taxonomy 契约必须是 ${TAXONOMY_SCHEMA_VERSION}`, "taxonomy.schemaVersion"));
+    if (!TAXONOMY_CONTRACTS.has(doc.taxonomy.schemaVersion)) {
+      errors.push(issue(
+        "TAXONOMY_VERSION_UNSUPPORTED",
+        `taxonomy 契约版本不支持：${doc.taxonomy.schemaVersion || "空"}；当前支持：${[...TAXONOMY_CONTRACTS.keys()].join("、")}`,
+        "taxonomy.schemaVersion",
+      ));
     }
 
     const selectedCodes = fieldCode => new Set(doc.taxonomy.selections[fieldCode].map(item => item.code));
+    const taxonomy = taxonomyContext(doc.taxonomy.schemaVersion);
     [...TAXONOMY_FIELDS.keys()].forEach(fieldCode => {
       if (fieldCode === "strategySubtype") return;
-      const field = TAXONOMY_FIELDS.get(fieldCode);
+      const field = taxonomy.fields.get(fieldCode);
+      if (!field) return;
       const values = doc.taxonomy.selections[fieldCode];
       if (field.required && !values.length) {
         errors.push(issue("TAG_FIELD_REQUIRED", `标签字段缺失：${field.label}`, `taxonomy.${fieldCode}`));
@@ -938,7 +981,10 @@
           return;
         }
         if (definition.status !== "active") {
-          errors.push(issue("TAG_CODE_INACTIVE", `${field.label}标签已停用：${value.code}`, `${path}.code`));
+          errors.push(issue("TAG_CODE_INACTIVE", `${field.label}标签已停用：${value.code}；需要业务重新选择有效标签`, `${path}.code`));
+        }
+        if (value.label !== undefined && value.label !== definition.label) {
+          errors.push(issue("TAG_LABEL_MISMATCH", `标签 label 与 ${doc.taxonomy.schemaVersion} 字典不一致：${value.label}，应为 ${definition.label}`, `${path}.label`));
         }
         if (definition.parentCode !== undefined) {
           if (!value.parentCode) {
@@ -946,7 +992,7 @@
           } else if (value.parentCode !== definition.parentCode) {
             errors.push(issue("TAG_PARENT_MISMATCH", `${fieldCode}/${value.code} parentCode 不匹配：提交 ${value.parentCode}，字典 ${definition.parentCode}`, `${path}.parentCode`));
           }
-          const parentField = TAXONOMY_FIELDS.get(field.parentFieldCode);
+          const parentField = taxonomy.fields.get(field.parentFieldCode);
           const parentSelected = selectedCodes(field.parentFieldCode).has(value.parentCode);
           if (!parentSelected) {
             errors.push(issue("TAG_PARENT_REQUIRED", `${field.label} ${value.code} 的父标签未选择：${parentField.label} / ${value.parentCode}`, `${path}.parentCode`));
@@ -1009,7 +1055,7 @@
       proposalIds.add(proposal.proposalId);
       if (proposal.label && proposalLabels.has(proposal.label)) errors.push(issue("TAG_PROPOSAL_DUPLICATE", `提案展示名重复：${proposal.label}`, `${base}.label`));
       proposalLabels.add(proposal.label);
-      const field = TAXONOMY_FIELDS.get(proposal.fieldCode);
+      const field = taxonomy.fields.get(proposal.fieldCode);
       if (!field || !proposalFields.has(proposal.fieldCode)) {
         errors.push(issue("TAG_PROPOSAL_FIELD_INVALID", `字段不允许自定义提案：${proposal.fieldCode || "空"}`, `${base}.fieldCode`));
       }
@@ -1020,7 +1066,7 @@
         if (proposal.parentRef.code && proposal.parentRef.proposalId) {
           errors.push(issue("TAG_PROPOSAL_PARENT_INVALID", "父引用只能提供 code 或 proposalId，不能同时提供", `${base}.parentRef`));
         }
-        const parentField = TAXONOMY_FIELDS.get(proposal.parentRef.fieldCode);
+        const parentField = taxonomy.fields.get(proposal.parentRef.fieldCode);
         if (field?.parentFieldCode && proposal.parentRef.fieldCode !== field.parentFieldCode) {
           errors.push(issue("TAG_PROPOSAL_PARENT_INVALID", `父字段必须是 ${field.parentFieldCode}`, `${base}.parentRef.fieldCode`));
         }
@@ -1698,6 +1744,7 @@
     agentDraftGate,
     agentEvidenceIndex,
     toTaxonomyContract,
+    selectableTaxonomyValues,
     toMermaid,
     autoLayoutDocument,
   };
@@ -3037,12 +3084,14 @@
     function taxonomySelectionField(fieldCode) {
       const field = TAXONOMY_FIELDS.get(fieldCode);
       const selected = documentState.taxonomy.selections[fieldCode] || [];
+      // Disabled dictionary entries stay in the contract for validation, but
+      // never become a selectable UI value—not even for a dirty imported draft.
+      const visibleValues = selectableTaxonomyValues(
+        fieldCode,
+        selected,
+        documentState.taxonomy.selections[field.parentFieldCode] || [],
+      );
       const selectedCodes = new Set(selected.map(item => item.code));
-      const parentCodes = field.parentFieldCode
-        ? new Set((documentState.taxonomy.selections[field.parentFieldCode] || []).map(item => item.code))
-        : null;
-      const visibleValues = field.values.filter(value =>
-        !parentCodes || parentCodes.has(value.parentCode) || selectedCodes.has(value.code));
       const inputType = field.cardinality === "single" ? "radio" : "checkbox";
       return `<div class="field wide tag-field" data-taxonomy-container="${escapeHtml(fieldCode)}">
         <span>${escapeHtml(field.label)}${field.required ? " *" : ""}</span>
@@ -3067,7 +3116,7 @@
             ${selectField("提案字段", `taxonomy.customTagProposals.${index}.fieldCode`, proposal.fieldCode, allowedFields.map(code => [code, TAXONOMY_FIELDS.get(code).label]))}
             ${inputField("展示名", `taxonomy.customTagProposals.${index}.label`, proposal.label)}
             ${inputField("父字段", `taxonomy.customTagProposals.${index}.parentRef.fieldCode`, proposal.parentRef?.fieldCode || "", "text", "businessScene / touchScene")}
-            ${inputField("父 code 或父提案 ID", `taxonomy.customTagProposals.${index}.parentRef.code`, proposal.parentRef?.code || "", "text", "user_activation 或 proposal-scene-001")}
+            ${inputField("父 code 或父提案 ID", `taxonomy.customTagProposals.${index}.parentRef.code`, proposal.parentRef?.code || "", "text", "new_customer_service 或 proposal-scene-001")}
             ${inputField("父提案 ID", `taxonomy.customTagProposals.${index}.parentRef.proposalId`, proposal.parentRef?.proposalId || "", "text", "同请求内父提案")}
             <div class="wide">${textareaField("业务理由", `taxonomy.customTagProposals.${index}.reason`, proposal.reason, "说明为什么现有字典不覆盖")}</div>
           </div>
@@ -3106,8 +3155,11 @@
       const values = documentState.taxonomy.selections[fieldCode] || [];
       const definition = field.values.find(value => value.code === code);
       const nextValue = definition
-        ? { code, parentCode: definition.parentCode ?? null}
+        ? { code, parentCode: definition.parentCode ?? null, label: definition.label}
         : { code, parentCode: null };
+      // Choosing a dictionary value is the explicit human action that moves
+      // an edited draft to the current taxonomy. Imports alone never upgrade.
+      documentState.taxonomy.schemaVersion = TAXONOMY_SCHEMA_VERSION;
       if (field.cardinality === "single") {
         documentState.taxonomy.selections[fieldCode] = target.checked ? [nextValue] : [];
       } else if (target.checked) {
@@ -3573,6 +3625,8 @@
         SCHEMA_UNKNOWN_FIELD: "删除契约未定义的字段，或升级到承载该字段的版本。",
         STRATEGY_FIELD_REQUIRED: "在基础信息 Tab 补齐策略事实。",
         TAG_FIELD_REQUIRED: "在策略标签 Tab 选择必填标签。",
+        TAG_CODE_INACTIVE: "该标签已在当前 taxonomy 契约中停用；请业务重新选择有效标签。",
+        TAG_LABEL_MISMATCH: "code 保持不变时，label 必须使用当前契约中的新展示名。",
         TAG_PARENT_MISMATCH: "按 taxonomy 字典重新选择父标签。",
         TAG_PARENT_REQUIRED: "先选父标签，再补子标签 parentCode。",
         TAG_CHILD_REQUIRED: "为每个已选父标签至少选择一个子标签。",
@@ -4824,7 +4878,7 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       return normalizeDocument({
         schemaVersion: SCHEMA_VERSION,
         strategy: {
-          strategyName: "通用客群激活策略",
+          strategyName: "新开客群入金激活策略",
           paradigm: "customer",
           owner: "张三",
           submitter: "李四",
@@ -4834,16 +4888,16 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
         taxonomy: {
           schemaVersion: TAXONOMY_SCHEMA_VERSION,
           tagSelections: [
-            { fieldCode: "lifecycle", values: [{ code: "existing" }] },
-            { fieldCode: "customerClass", values: [{ code: "generic" }] },
+            { fieldCode: "lifecycle", values: [{ code: "existing", label: "存量" }] },
+            { fieldCode: "customerClass", values: [{ code: "generic", label: "新开客群" }] },
             { fieldCode: "assetRange", values: [{ code: "unlimited", parentCode: "generic" }] },
             { fieldCode: "riskLevel", values: [{ code: "unspecified" }] },
-            { fieldCode: "businessScene", values: [{ code: "user_activation" }] },
-            { fieldCode: "strategyType", values: [{ code: "tail_customer_operation", parentCode: "user_activation" }] },
+            { fieldCode: "businessScene", values: [{ code: "new_customer_service", label: "入金激活" }] },
+            { fieldCode: "strategyType", values: [{ code: "new_customer_deposit", parentCode: "new_customer_service", label: "入金策略" }] },
             { fieldCode: "touchScene", values: [{ code: "app" }] },
             { fieldCode: "touchMethod", values: [{ code: "in_app_message", parentCode: "app" }] },
           ],
-          freeTextTags: [{ fieldCode: "strategySubtype", value: "通用客群激活策略" }],
+          freeTextTags: [{ fieldCode: "strategySubtype", value: "新开客群入金激活策略" }],
           customTagProposals: [],
         },
         registrationMetadata: {
