@@ -1,6 +1,6 @@
 {
   "name": "strategy-flow-input",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "EBSCN strategy flow orchestration designer for strategy-flow-input JSON and Mermaid",
   "private": true,
   "license": "UNLICENSED",
@@ -37,7 +37,8 @@
     "scripts/test.js",
     "tests/fixtures",
     "styles.css",
-    "VERSION.md"
+    "VERSION.md",
+    "CHANGELOG.md"
   ],
   "keywords": [
     "strategy",

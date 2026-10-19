@@ -1,6 +1,16 @@
+# Version 1.12.0 — 2026-10-19
+
+Release tag: `v1.12.0` (pending PR acceptance)
+
+- Update the `strategy-taxonomy/2026-10` labels and canonical ordering for the latest strategy-board taxonomy.
+- Add `business_permission_open / 业务权限开通策略包` and disable the two asset-threshold permission packages without automatic migration.
+- Rename stable strategy-board labels while preserving codes and continuity.
+- Keep `strategy-taxonomy/2026-09` read-only and unchanged.
+- Add `CHANGELOG.md` and expand schema, validation, ordering, disabled-code, and round-trip coverage.
+
 # Version 1.11.0 — 2026-10-17
 
-Release tag: `v1.11.0` (pending PR acceptance)
+Release tag: `v1.11.0`
 
 - Add the `strategy-taxonomy/2026-10` dictionary while retaining read-only `strategy-taxonomy/2026-09` compatibility.
 - Rename stable codes by label only: `generic` to `新开客群`, `new_customer_service` to `入金激活`, `new_customer_deposit` to `入金策略`, and `wealth_management_product_sales` to `产品配置策略`.

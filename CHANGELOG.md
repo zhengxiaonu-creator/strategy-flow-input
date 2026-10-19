@@ -1,0 +1,39 @@
+# Changelog
+
+## 1.12.0 — 2026-10-19
+
+Updated `strategy-taxonomy/2026-10` for the strategy board's latest label system. `strategy-taxonomy/2026-09` remains read-only and unchanged.
+
+### Added
+
+- `business_permission_open / 业务权限开通策略包` under `business_open`.
+
+### Changed label names
+
+Stable codes are unchanged:
+
+- `generic`: `通用客群` → `新开客群`
+- `new_customer_service`: `新客服务` → `入金激活场景`
+- `business_open`: `业务开通` → `业务开通场景`
+- `product_sales`: `产品销售` → `产品销售场景`
+- `churn_retention`: `流失挽留` → `流失挽留场景`
+- `user_operations`: `用户运营` → `用户运营场景`
+- `new_customer_deposit`: `新客入金` → `入金活动策略包`
+- `wealth_management_product_sales`: `理财产品销售策略` → `产品配置策略包`
+- `premium_advisory_sales`: `高阶投顾销售策略` → `投顾签约策略包`
+- `value_added_tool_sales`: `增值工具销售策略` → `工具销售策略包`
+- `premium_customer_retention`: `高阶客户防流失策略` → `防流失策略包`
+- `basic_service`: `基础服务策略` → `基础服务策略包`
+
+### Disabled
+
+- `permission_100k_open`
+- `permission_500k_open`
+- Existing obsolete `2026-10` disabled codes remain unavailable and are never silently remapped.
+
+### Compatibility
+
+- Historical `2026-09` documents retain their version, labels, values, and audit facts.
+- Current documents with labels must use the `2026-10` labels above; stale labels fail with `TAG_LABEL_MISMATCH`.
+- Disabled codes fail with `TAG_CODE_INACTIVE` at a concrete taxonomy path and require an explicit business re-selection.
+- UI and export ordering now follows the strategy-board dictionary order.

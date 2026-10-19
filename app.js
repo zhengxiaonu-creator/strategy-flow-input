@@ -258,11 +258,19 @@
 
   function toTaxonomyContract(input) {
     const taxonomy = normalizeTaxonomy(input);
-    const tagSelections = [...TAXONOMY_FIELDS.keys()]
+    const contractFields = taxonomyContext(taxonomy.schemaVersion).fields;
+    const tagSelections = [...contractFields.keys()]
       .filter(fieldCode => fieldCode !== "strategySubtype")
       .map(fieldCode => ({
         fieldCode,
-        values: taxonomy.selections[fieldCode].map(value => {
+        values: (taxonomy.schemaVersion === TAXONOMY_SCHEMA_VERSION
+          ? [...taxonomy.selections[fieldCode]].sort((left, right) => {
+          const definitions = contractFields.get(fieldCode).values;
+          const leftOrder = definitions.findIndex(value => value.code === left.code);
+          const rightOrder = definitions.findIndex(value => value.code === right.code);
+          return (leftOrder < 0 ? definitions.length : leftOrder) - (rightOrder < 0 ? definitions.length : rightOrder);
+          })
+          : [...taxonomy.selections[fieldCode]]).map(value => {
           const result = { code: value.code };
           if (value.parentCode !== null && value.parentCode !== undefined) result.parentCode = value.parentCode;
           if (value.label !== undefined && value.label !== "") result.label = value.label;
@@ -981,7 +989,10 @@
           return;
         }
         if (definition.status !== "active") {
-          errors.push(issue("TAG_CODE_INACTIVE", `${field.label}标签已停用：${value.code}；需要业务重新选择有效标签`, `${path}.code`));
+          const replacementAdvice = ["permission_100k_open", "permission_500k_open"].includes(value.code)
+            ? "需要业务重新选择：业务权限开通策略包 / business_permission_open"
+            : "需要业务重新选择有效标签";
+          errors.push(issue("TAG_CODE_INACTIVE", `${field.label}标签已停用：${value.code}；${replacementAdvice}`, `${path}.code`));
         }
         if (value.label !== undefined && value.label !== definition.label) {
           errors.push(issue("TAG_LABEL_MISMATCH", `标签 label 与 ${doc.taxonomy.schemaVersion} 字典不一致：${value.label}，应为 ${definition.label}`, `${path}.label`));
@@ -4892,8 +4903,8 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
             { fieldCode: "customerClass", values: [{ code: "generic", label: "新开客群" }] },
             { fieldCode: "assetRange", values: [{ code: "unlimited", parentCode: "generic" }] },
             { fieldCode: "riskLevel", values: [{ code: "unspecified" }] },
-            { fieldCode: "businessScene", values: [{ code: "new_customer_service", label: "入金激活" }] },
-            { fieldCode: "strategyType", values: [{ code: "new_customer_deposit", parentCode: "new_customer_service", label: "入金策略" }] },
+            { fieldCode: "businessScene", values: [{ code: "new_customer_service", label: "入金激活场景" }] },
+            { fieldCode: "strategyType", values: [{ code: "new_customer_deposit", parentCode: "new_customer_service", label: "入金活动策略包" }] },
             { fieldCode: "touchScene", values: [{ code: "app" }] },
             { fieldCode: "touchMethod", values: [{ code: "in_app_message", parentCode: "app" }] },
           ],

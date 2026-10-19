@@ -18,9 +18,9 @@ const {buildDocx, buildXlsx, buildPptx} = require(path.join(root, "tests/fixture
   const store = new Store(path.join(workDir, "store"));
   const files = [
     {fileName: "brief.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", contentBase64: buildDocx({paragraphs: [
-      {text: "新开客群入金激活策略", style: "Heading1"},
+      {text: "新开客群入金活动策略包", style: "Heading1"},
       {text: "面向存量新开客群，资产区间不限资产，风险等级不设分风险等级；通过 APP触达 的 站内信 在启动日触达，以通用权益引导完成关键行为。"},
-      {text: "业务场景为入金激活，策略类型为入金策略。负责人：张三；提交人：李四；团队：数字金融总部客群经营与服务团队。"},
+      {text: "业务大类为入金激活场景，策略子类为入金活动策略包。负责人：张三；提交人：李四；团队：数字金融总部客群经营与服务团队。"},
     ]}).toString("base64")},
     {fileName: "flow.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", contentBase64: buildXlsx({sheets: [{
       name: "流程节点",
@@ -71,7 +71,7 @@ const {buildDocx, buildXlsx, buildPptx} = require(path.join(root, "tests/fixture
   const imported = await page.evaluate(() => JSON.parse(document.getElementById("jsonOutput").value));
   assert.equal("strategyId" in imported.strategy, false);
   assert.equal("registrationCaseId" in imported.strategy, false);
-  assert.equal(imported.strategy.strategyName, "新开客群入金激活策略");
+  assert.equal(imported.strategy.strategyName, "新开客群入金活动策略包");
   assert.equal(imported.nodes.length, 2);
   assert.equal(imported.taxonomy.tagSelections.some(selection => selection.fieldCode === "strategyType" && selection.values[0].code === "new_customer_deposit"), true);
   assert.equal("provenance" in imported, false);

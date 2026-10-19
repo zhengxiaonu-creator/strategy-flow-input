@@ -45,6 +45,7 @@ const required = [
   "examples/contracts/agent/response-confirm-draft-error.example.json",
   "index.html",
   "package.json",
+  "CHANGELOG.md",
   "skills/strategy-flow-agent/SKILL.md",
   "skills/strategy-flow-agent/agents/openai.yaml",
   "skills/strategy-flow-agent/references/workbench-protocol.md",
@@ -71,7 +72,9 @@ for (const relativePath of required) {
 
 const packageJson = readJson("package.json");
 assert(packageJson.name === "strategy-flow-input", "Unexpected package name");
-assert(packageJson.version === "1.11.0", "Package version must be 1.11.0");
+assert(packageJson.version === "1.12.0", "Package version must be 1.12.0");
+assert(fs.readFileSync(path.join(root, "VERSION.md"), "utf8").includes("# Version 1.12.0"), "VERSION.md must record the 1.12.0 upgrade");
+assert(fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8").includes("## 1.12.0"), "CHANGELOG must record the 1.11 to 1.12 taxonomy change");
 assert(packageJson.files.includes("contracts"), "Package must include authority contracts");
 assert(packageJson.bin?.["strategy-flow-input"] === "./bin/strategy-flow-input.js", "Missing CLI bin entry");
 
@@ -239,9 +242,18 @@ assert(taxonomySchema1010.$defs.tagCode.pattern === "^[A-Za-z0-9][A-Za-z0-9_.-]*
 
 const renamedLabels = new Map([
   ["generic", "新开客群"],
-  ["new_customer_service", "入金激活"],
-  ["new_customer_deposit", "入金策略"],
-  ["wealth_management_product_sales", "产品配置策略"],
+  ["new_customer_service", "入金激活场景"],
+  ["business_open", "业务开通场景"],
+  ["product_sales", "产品销售场景"],
+  ["churn_retention", "流失挽留场景"],
+  ["user_operations", "用户运营场景"],
+  ["new_customer_deposit", "入金活动策略包"],
+  ["business_permission_open", "业务权限开通策略包"],
+  ["wealth_management_product_sales", "产品配置策略包"],
+  ["premium_advisory_sales", "投顾签约策略包"],
+  ["value_added_tool_sales", "工具销售策略包"],
+  ["premium_customer_retention", "防流失策略包"],
+  ["basic_service", "基础服务策略包"],
 ]);
 for (const [code, label] of renamedLabels) {
   const definition = taxonomy1010.fields.flatMap(field => field.values ?? []).find(value => value.code === code);
@@ -251,7 +263,7 @@ const disabledTaxonomyCodes = [
   "user_activation", "asset_promotion", "tail_customer_operation", "asset_downgrade_alert",
   "asset_upgrade_deposit", "asset_downgrade_defense", "customer_churn_alert", "mass_customer_retention",
   "public_fund_sales", "private_fund_sales", "asset_allocation_sales", "node_marketing",
-  "wecom_operation", "wecom_migration",
+  "wecom_operation", "wecom_migration", "permission_100k_open", "permission_500k_open",
 ];
 const taxonomyDefinition = code => {
   const field = taxonomy1010.fields.find(item => (item.values ?? []).some(value => value.code === code));
@@ -263,7 +275,48 @@ for (const code of disabledTaxonomyCodes) {
   assert(field && value.status === "disabled", `Disabled taxonomy status failed: ${code}`);
 }
 
+const taxonomyFieldOf = code => taxonomy1010.fields.find(field => (field.values ?? []).some(value => value.code === code));
+const taxonomyValue = code => taxonomyFieldOf(code)?.values.find(value => value.code === code);
+const firstActiveChild = (parentValueCode, parentFieldCode) => {
+  const childField = taxonomy1010.fields.find(field => field.parentFieldCode === parentFieldCode);
+  return childField?.values.find(value => value.status === "active" && value.parentCode === parentValueCode);
+};
+
 const currentTaxonomyDesign = readJson("examples/contracts/strategy-flow-input-0.8-no-track.json");
+
+// Every active dictionary value must be acceptable with its canonical label.
+// Parent-dependent values are tested one at a time because businessScene is
+// single-select and several child fields have exclusivity rules.
+for (const field of taxonomy1010.fields) {
+  for (const value of field.values ?? []) {
+    if (value.status !== "active") continue;
+    const variant = clone(currentTaxonomyDesign);
+    const selected = {code: value.code, label: value.label};
+    if (value.parentCode) selected.parentCode = value.parentCode;
+    variant.taxonomy.tagSelections = variant.taxonomy.tagSelections.map(selection => {
+      if (selection.fieldCode === field.fieldCode) return {fieldCode: field.fieldCode, values: [selected]};
+      if (value.parentCode && selection.fieldCode === field.parentFieldCode) {
+        const parent = taxonomyValue(value.parentCode);
+        return {fieldCode: field.parentFieldCode, values: [{code: parent.code, label: parent.label}]};
+      }
+      return selection;
+    });
+    // Parent fields need one compatible child to satisfy the child-required rule.
+    for (const childField of taxonomy1010.fields.filter(item => item.parentFieldCode === field.fieldCode)) {
+      const child = firstActiveChild(value.code, field.fieldCode);
+      if (child) {
+        variant.taxonomy.tagSelections = variant.taxonomy.tagSelections.map(selection =>
+          selection.fieldCode === childField.fieldCode
+            ? {fieldCode: childField.fieldCode, values: [{code: child.code, label: child.label, parentCode: value.code}]}
+            : selection
+        );
+      }
+    }
+    const review = designer.validateDocument(variant);
+    assert(!review.errors.some(error => error.path.startsWith("taxonomy")), `Active taxonomy value failed: ${field.fieldCode}/${value.code}: ${JSON.stringify(review.errors.filter(error => error.path.startsWith("taxonomy")))}`);
+  }
+}
+
 const currentTaxonomyCanonical = designer.normalizeDocument(currentTaxonomyDesign);
 const currentTaxonomyReview = designer.validateDocument(currentTaxonomyCanonical);
 assert(currentTaxonomyCanonical.taxonomy.schemaVersion === designer.TAXONOMY_SCHEMA_VERSION, "Current documents must default to taxonomy 2026-10");
@@ -276,32 +329,65 @@ for (const code of ["generic", "new_customer_service", "new_customer_deposit"]) 
 }
 const productSalesDesign = clone(currentTaxonomyDesign);
 productSalesDesign.taxonomy.tagSelections = productSalesDesign.taxonomy.tagSelections.map(selection => {
-  if (selection.fieldCode === "businessScene") return {fieldCode: "businessScene", values: [{code: "product_sales", label: "产品销售"}]};
-  if (selection.fieldCode === "strategyType") return {fieldCode: "strategyType", values: [{code: "wealth_management_product_sales", parentCode: "product_sales", label: "产品配置策略"}]};
+  if (selection.fieldCode === "businessScene") return {fieldCode: "businessScene", values: [{code: "product_sales", label: "产品销售场景"}]};
+  if (selection.fieldCode === "strategyType") return {fieldCode: "strategyType", values: [{code: "wealth_management_product_sales", parentCode: "product_sales", label: "产品配置策略包"}]};
   return selection;
 });
 const productSalesReview = designer.validateDocument(productSalesDesign);
 assert(!productSalesReview.errors.some(error => error.path.startsWith("taxonomy")), `Product-sales taxonomy unexpectedly invalid: ${JSON.stringify(productSalesReview.errors.filter(error => error.path.startsWith("taxonomy")))}`);
-assert(selectedTaxonomyValue(designer.normalizeDocument(productSalesDesign), "wealth_management_product_sales").label === "产品配置策略", "Current product-sales label failed");
+assert(selectedTaxonomyValue(designer.normalizeDocument(productSalesDesign), "wealth_management_product_sales").label === "产品配置策略包", "Current product-sales label failed");
 const currentTaxonomyExport = designer.toExportDocument(currentTaxonomyCanonical);
 assert(currentTaxonomyExport.taxonomy.schemaVersion === "strategy-taxonomy/2026-10", "New export must use taxonomy 2026-10");
 assert(isDeepStrictEqual(designer.toExportDocument(designer.normalizeDocument(currentTaxonomyExport)).taxonomy, currentTaxonomyExport.taxonomy), "2026-10 taxonomy must round-trip unchanged");
+const unorderedProductDesign = clone(productSalesDesign);
+unorderedProductDesign.taxonomy.tagSelections.find(selection => selection.fieldCode === "strategyType").values.reverse();
+unorderedProductDesign.taxonomy.tagSelections.find(selection => selection.fieldCode === "strategyType").values.push(
+  {code: "value_added_tool_sales", parentCode: "product_sales", label: "工具销售策略包"},
+  {code: "premium_advisory_sales", parentCode: "product_sales", label: "投顾签约策略包"},
+);
+const unorderedProductExport = designer.toExportDocument(unorderedProductDesign);
+assert(isDeepStrictEqual(
+  unorderedProductExport.taxonomy.tagSelections.find(selection => selection.fieldCode === "strategyType").values.map(value => value.code),
+  ["wealth_management_product_sales", "premium_advisory_sales", "value_added_tool_sales"],
+), "2026-10 export must use dictionary order");
 
 const staleLabels = new Map([
   ["generic", "通用客群"],
   ["new_customer_service", "新客服务"],
+  ["business_open", "业务开通"],
+  ["product_sales", "产品销售"],
+  ["churn_retention", "流失挽留"],
+  ["user_operations", "用户运营"],
   ["new_customer_deposit", "新客入金"],
+  ["premium_advisory_sales", "高阶投顾销售策略"],
+  ["value_added_tool_sales", "增值工具销售策略"],
+  ["premium_customer_retention", "高阶客户防流失策略"],
+  ["basic_service", "基础服务策略"],
   ["wealth_management_product_sales", "理财产品销售策略"],
 ]);
-for (const code of staleLabels.keys()) {
-  const staleLabelDesign = clone(code === "wealth_management_product_sales" ? productSalesDesign : currentTaxonomyDesign);
+const v1_11Labels = new Map([
+  ["new_customer_service", "入金激活"],
+  ["business_open", "业务开通"],
+  ["product_sales", "产品销售"],
+  ["churn_retention", "流失挽留"],
+  ["user_operations", "用户运营"],
+  ["new_customer_deposit", "入金策略"],
+  ["wealth_management_product_sales", "产品配置策略"],
+  ["premium_advisory_sales", "高阶投顾销售策略"],
+  ["value_added_tool_sales", "增值工具销售策略"],
+  ["premium_customer_retention", "高阶客户防流失策略"],
+  ["basic_service", "基础服务策略"],
+]);
+for (const [code, staleLabel] of [...staleLabels, ...v1_11Labels]) {
+  const staleLabelDesign = clone(["wealth_management_product_sales", "premium_advisory_sales", "value_added_tool_sales"].includes(code) ? productSalesDesign : currentTaxonomyDesign);
   staleLabelDesign.taxonomy.tagSelections.forEach(selection => {
     selection.values.forEach(value => {
-      if (value.code === code) value.label = staleLabels.get(code);
+      if (value.code === code) value.label = staleLabel;
     });
   });
+  if (!staleLabelDesign.taxonomy.tagSelections.some(selection => selection.values.some(value => value.code === code))) continue;
   const staleLabelReview = designer.validateDocument(staleLabelDesign);
-  assert(staleLabelReview.errors.some(error => error.code === "TAG_LABEL_MISMATCH" && error.message.includes(staleLabels.get(code))), `Stale label must fail for ${code}`);
+  assert(staleLabelReview.errors.some(error => error.code === "TAG_LABEL_MISMATCH" && error.message.includes(staleLabel)), `Stale label must fail for ${code}`);
   if (code === "generic") {
     const staleLabelGate = designer.outputContractGate({...staleLabelDesign, registrationMetadata: metadata});
     assert(staleLabelGate.blocking.some(error => error.code === "TAG_LABEL_MISMATCH"), "Stale taxonomy label must block export");
@@ -329,20 +415,30 @@ for (const code of disabledTaxonomyCodes) {
     const disabledGate = designer.outputContractGate({...disabledImport, registrationMetadata: metadata});
     assert(disabledGate.blocking.some(error => error.code === "TAG_CODE_INACTIVE"), "Disabled taxonomy code must block import/export");
   }
+  if (code === "permission_100k_open" || code === "permission_500k_open") {
+    assert(review.errors.some(error => error.code === "TAG_CODE_INACTIVE" && error.message.includes("业务权限开通策略包")), `Disabled permission package must direct users to business_permission_open: ${code}`);
+  }
   assert(designer.normalizeDocument(disabledImport).taxonomy.selections[field.fieldCode][0].code === code, `Disabled code must not be silently remapped: ${code}`);
 }
 
 const visibleBusinessScenes = designer.selectableTaxonomyValues("businessScene").map(value => value.code);
+assert(isDeepStrictEqual(visibleBusinessScenes, [
+  "new_customer_service", "business_open", "product_sales", "churn_retention", "user_operations",
+]), "Business-scene UI order must match the strategy-board dictionary");
 assert(!visibleBusinessScenes.includes("user_activation") && !visibleBusinessScenes.includes("asset_promotion"), "Disabled business scenes must be hidden from UI choices");
 for (const [sceneCode, expectedTypes] of [
   ["new_customer_service", ["new_customer_deposit"]],
-  ["product_sales", ["value_added_tool_sales", "premium_advisory_sales", "wealth_management_product_sales"]],
+  ["business_open", ["business_permission_open"]],
+  ["product_sales", ["wealth_management_product_sales", "premium_advisory_sales", "value_added_tool_sales"]],
+  ["churn_retention", ["premium_customer_retention"]],
   ["user_operations", ["basic_service"]],
 ]) {
   const visibleTypes = designer.selectableTaxonomyValues("strategyType", [], [{code: sceneCode, parentCode: null}]).map(value => value.code);
   assert(isDeepStrictEqual(visibleTypes, expectedTypes), `Active strategy-type cascade failed: ${sceneCode}`);
 }
-assert(designer.selectableTaxonomyValues("strategyType").every(value => value.status === "active"), "Disabled strategy types must be hidden from UI choices");
+const visibleStrategyTypes = designer.selectableTaxonomyValues("strategyType");
+assert(visibleStrategyTypes.every(value => value.status === "active"), "Disabled strategy types must be hidden from UI choices");
+assert(!visibleStrategyTypes.some(value => disabledTaxonomyCodes.includes(value.code)), "No disabled dictionary code may appear in UI choices");
 
 const classificationDesign = readJson("examples/contracts/strategy-flow-input-0.7.json");
 const classificationCanonical = designer.normalizeDocument(classificationDesign);
@@ -904,9 +1000,9 @@ const agentStore = new Store(agentStoreDir);
 const agentCaseId = "AG-TEST-001";
 const fixtureDocx = buildDocx({
   paragraphs: [
-    {text: "新开客群入金激活策略", style: "Heading1"},
+    {text: "新开客群入金活动策略包", style: "Heading1"},
     {text: "面向存量新开客群，资产区间不限资产，风险等级不设分风险等级；通过 APP触达 的 站内信 在启动日触达，以通用权益引导完成关键行为。"},
-    {text: "业务场景为入金激活，策略类型为入金策略。负责人：张三；提交人：李四；团队：数字金融总部客群经营与服务团队。"},
+    {text: "业务大类为入金激活场景，策略子类为入金活动策略包。负责人：张三；提交人：李四；团队：数字金融总部客群经营与服务团队。"},
   ],
 });
 const fixtureXlsx = buildXlsx({
@@ -942,7 +1038,7 @@ assert(parseEnvelope.status === "ok" && !parseEnvelope.replayed, `Agent parse fa
 assert(parseEnvelope.data.caseId === agentCaseId, "Explicit workspace id must be echoed in parse response");
 assert(parseEnvelope.data.manifest.files.every(file => file.parserStatus === "parsed"), "All fixture formats must parse");
 const parsedCorpus = parseEnvelope.data.corpus;
-assert(parsedCorpus.fragments.some(fragment => fragment.fragmentType === "heading" && fragment.text === "新开客群入金激活策略"), "docx heading not parsed");
+assert(parsedCorpus.fragments.some(fragment => fragment.fragmentType === "heading" && fragment.text === "新开客群入金活动策略包"), "docx heading not parsed");
 assert(parsedCorpus.fragments.some(fragment => fragment.fragmentType === "sheet" && fragment.table?.name === "流程节点"), "xlsx sheet not parsed");
 assert(parsedCorpus.fragments.some(fragment => fragment.fragmentType === "slide" && fragment.slide?.slideNumber === 1), "pptx slide not parsed");
 assert(parsedCorpus.fragments.some(fragment => fragment.fragmentType === "paragraph" && fragment.text.includes("负责人：张三")), "markdown paragraph not parsed");

@@ -6,14 +6,14 @@
   "createdAt": "2026-08-30T09:05:00+08:00",
   "evidenceCorpus": {
     "corpusId": "ec-20260830-001",
-    "sha256": "b17e28b6489a99fe9bc53ff72c1b8382b4dee91f6347d65f9f7b5a07998977ef",
+    "sha256": "44cf877a767456d48f60ea0c7354f350d26578c973e6a8ddec2155ffdf30b0f5",
     "parserVersion": "office-parser@0.1.0"
   },
   "taxonomyVersion": "strategy-taxonomy/2026-10",
   "candidate": {
     "schemaVersion": "strategy-flow-input/0.8",
     "strategy": {
-      "strategyName": "新开客群入金激活策略",
+      "strategyName": "新开客群入金激活场景策略",
       "paradigm": "customer",
       "owner": "张三",
       "submitter": "李四",
@@ -65,7 +65,7 @@
           "values": [
             {
               "code": "new_customer_service",
-              "label": "入金激活"
+              "label": "入金激活场景"
             }
           ]
         },
@@ -75,7 +75,7 @@
             {
               "code": "new_customer_deposit",
               "parentCode": "new_customer_service",
-              "label": "入金策略"
+              "label": "入金活动策略包"
             }
           ]
         },
@@ -102,7 +102,7 @@
       "freeTextTags": [
         {
           "fieldCode": "strategySubtype",
-          "value": "新开客群入金激活策略"
+          "value": "新开客群入金激活场景策略"
         }
       ],
       "customTagProposals": []

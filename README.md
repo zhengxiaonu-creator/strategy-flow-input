@@ -236,7 +236,10 @@ validation         导出时计算；导入时忽略并重算
 - 契约版本：`strategy-taxonomy/2026-10`；`strategy-taxonomy/2026-09` 仅作为历史数据可读版本保留。
 - `code` 是唯一持久化稳定值；`label` 只用于展示，提交时可不带；一旦提交 `label`，必须与同版本字典一致，否则 `TAG_LABEL_MISMATCH`。
 - `status=disabled` 的 code 保留在契约中，但 UI 隐藏，导入 / 校验 / 新建 / 复制后编辑均以 `TAG_CODE_INACTIVE` 阻断，不做自动映射。
-- 2026-10 重命名稳定 code：`generic / 新开客群`、`new_customer_service / 入金激活`、`new_customer_deposit / 入金策略`、`wealth_management_product_sales / 产品配置策略`。
+- 2026-10 当前排序：`new_customer_service / 入金激活场景`、`business_open / 业务开通场景`、`product_sales / 产品销售场景`、`churn_retention / 流失挽留场景`、`user_operations / 用户运营场景`。
+- 产品销售场景子类排序：`wealth_management_product_sales / 产品配置策略包`、`premium_advisory_sales / 投顾签约策略包`、`value_added_tool_sales / 工具销售策略包`。
+- 2026-10 重命名稳定 code：`generic / 新开客群`、`new_customer_deposit / 入金活动策略包`、`premium_advisory_sales / 投顾签约策略包`、`value_added_tool_sales / 工具销售策略包`、`premium_customer_retention / 防流失策略包`、`basic_service / 基础服务策略包`。
+- 业务开通场景使用 `business_permission_open / 业务权限开通策略包`；旧 `permission_100k_open` 与 `permission_500k_open` disabled，不自动迁移。
 - 历史 2026-09 导入保留原 `schemaVersion`、label 和结构；编辑器中显式重新选择标签才切换到 2026-10。
 - `lifecycle`、`customerClass`、`assetRange`、`riskLevel`、`touchScene`、`touchMethod` 为多选。
 - `businessScene` 为单选。

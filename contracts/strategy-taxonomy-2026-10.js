@@ -222,7 +222,27 @@
       "values": [
         {
           "code": "new_customer_service",
-          "label": "入金激活",
+          "label": "入金激活场景",
+          "status": "active"
+        },
+        {
+          "code": "business_open",
+          "label": "业务开通场景",
+          "status": "active"
+        },
+        {
+          "code": "product_sales",
+          "label": "产品销售场景",
+          "status": "active"
+        },
+        {
+          "code": "churn_retention",
+          "label": "流失挽留场景",
+          "status": "active"
+        },
+        {
+          "code": "user_operations",
+          "label": "用户运营场景",
           "status": "active"
         },
         {
@@ -234,26 +254,6 @@
           "code": "asset_promotion",
           "label": "资产提升",
           "status": "disabled"
-        },
-        {
-          "code": "churn_retention",
-          "label": "流失挽留",
-          "status": "active"
-        },
-        {
-          "code": "product_sales",
-          "label": "产品销售",
-          "status": "active"
-        },
-        {
-          "code": "business_open",
-          "label": "业务开通",
-          "status": "active"
-        },
-        {
-          "code": "user_operations",
-          "label": "用户运营",
-          "status": "active"
         }
       ],
       "customProposals": {
@@ -273,9 +273,105 @@
       "values": [
         {
           "code": "new_customer_deposit",
-          "label": "入金策略",
+          "label": "入金活动策略包",
           "parentCode": "new_customer_service",
           "status": "active"
+        },
+        {
+          "code": "business_permission_open",
+          "label": "业务权限开通策略包",
+          "parentCode": "business_open",
+          "status": "active"
+        },
+        {
+          "code": "permission_100k_open",
+          "label": "10万资产业务权限开通策略",
+          "parentCode": "business_open",
+          "status": "disabled"
+        },
+        {
+          "code": "permission_500k_open",
+          "label": "50万资产业务权限开通策略",
+          "parentCode": "business_open",
+          "status": "disabled"
+        },
+        {
+          "code": "wealth_management_product_sales",
+          "label": "产品配置策略包",
+          "parentCode": "product_sales",
+          "status": "active"
+        },
+        {
+          "code": "premium_advisory_sales",
+          "label": "投顾签约策略包",
+          "parentCode": "product_sales",
+          "status": "active"
+        },
+        {
+          "code": "value_added_tool_sales",
+          "label": "工具销售策略包",
+          "parentCode": "product_sales",
+          "status": "active"
+        },
+        {
+          "code": "public_fund_sales",
+          "label": "公募产品销售策略",
+          "parentCode": "product_sales",
+          "status": "disabled"
+        },
+        {
+          "code": "private_fund_sales",
+          "label": "私募产品销售策略",
+          "parentCode": "product_sales",
+          "status": "disabled"
+        },
+        {
+          "code": "asset_allocation_sales",
+          "label": "资配产品销售策略",
+          "parentCode": "product_sales",
+          "status": "disabled"
+        },
+        {
+          "code": "premium_customer_retention",
+          "label": "防流失策略包",
+          "parentCode": "churn_retention",
+          "status": "active"
+        },
+        {
+          "code": "customer_churn_alert",
+          "label": "客户流失预警",
+          "parentCode": "churn_retention",
+          "status": "disabled"
+        },
+        {
+          "code": "mass_customer_retention",
+          "label": "大众客户防流失策略",
+          "parentCode": "churn_retention",
+          "status": "disabled"
+        },
+        {
+          "code": "basic_service",
+          "label": "基础服务策略包",
+          "parentCode": "user_operations",
+          "status": "active"
+        },
+        {
+          "code": "node_marketing",
+          "label": "节点营销策略",
+          "parentCode": "user_operations",
+          "status": "disabled"
+        },
+        {
+          "code": "wecom_operation",
+          "label": "企业微信运营策略",
+          "parentCode": "user_operations",
+          "status": "disabled"
+        },
+        {
+          "code": "wecom_migration",
+          "label": "企微承接迁移策略",
+          "parentCode": "user_operations",
+          "status": "disabled"
         },
         {
           "code": "tail_customer_operation",
@@ -299,96 +395,6 @@
           "code": "asset_downgrade_defense",
           "label": "资产降级防御策略",
           "parentCode": "asset_promotion",
-          "status": "disabled"
-        },
-        {
-          "code": "customer_churn_alert",
-          "label": "客户流失预警",
-          "parentCode": "churn_retention",
-          "status": "disabled"
-        },
-        {
-          "code": "mass_customer_retention",
-          "label": "大众客户防流失策略",
-          "parentCode": "churn_retention",
-          "status": "disabled"
-        },
-        {
-          "code": "premium_customer_retention",
-          "label": "高阶客户防流失策略",
-          "parentCode": "churn_retention",
-          "status": "active"
-        },
-        {
-          "code": "value_added_tool_sales",
-          "label": "增值工具销售策略",
-          "parentCode": "product_sales",
-          "status": "active"
-        },
-        {
-          "code": "public_fund_sales",
-          "label": "公募产品销售策略",
-          "parentCode": "product_sales",
-          "status": "disabled"
-        },
-        {
-          "code": "premium_advisory_sales",
-          "label": "高阶投顾销售策略",
-          "parentCode": "product_sales",
-          "status": "active"
-        },
-        {
-          "code": "private_fund_sales",
-          "label": "私募产品销售策略",
-          "parentCode": "product_sales",
-          "status": "disabled"
-        },
-        {
-          "code": "asset_allocation_sales",
-          "label": "资配产品销售策略",
-          "parentCode": "product_sales",
-          "status": "disabled"
-        },
-        {
-          "code": "wealth_management_product_sales",
-          "label": "产品配置策略",
-          "parentCode": "product_sales",
-          "status": "active"
-        },
-        {
-          "code": "permission_100k_open",
-          "label": "10万资产业务权限开通策略",
-          "parentCode": "business_open",
-          "status": "active"
-        },
-        {
-          "code": "permission_500k_open",
-          "label": "50万资产业务权限开通策略",
-          "parentCode": "business_open",
-          "status": "active"
-        },
-        {
-          "code": "basic_service",
-          "label": "基础服务策略",
-          "parentCode": "user_operations",
-          "status": "active"
-        },
-        {
-          "code": "node_marketing",
-          "label": "节点营销策略",
-          "parentCode": "user_operations",
-          "status": "disabled"
-        },
-        {
-          "code": "wecom_operation",
-          "label": "企业微信运营策略",
-          "parentCode": "user_operations",
-          "status": "disabled"
-        },
-        {
-          "code": "wecom_migration",
-          "label": "企微承接迁移策略",
-          "parentCode": "user_operations",
           "status": "disabled"
         }
       ],

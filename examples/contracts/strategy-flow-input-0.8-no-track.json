@@ -53,7 +53,7 @@
         "values": [
           {
             "code": "new_customer_service",
-            "label": "入金激活"
+            "label": "入金激活场景"
           }
         ]
       },
@@ -63,7 +63,7 @@
           {
             "code": "new_customer_deposit",
             "parentCode": "new_customer_service",
-            "label": "入金策略"
+            "label": "入金活动策略包"
           }
         ]
       },
