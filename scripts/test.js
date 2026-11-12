@@ -40,6 +40,7 @@ const required = [
   "examples/contracts/agent/evidence-corpus.example.json",
   "examples/contracts/agent/strategy-draft.example.json",
   "examples/contracts/agent/response-generate-draft-ok.example.json",
+  "examples/contracts/agent/response-export-draft-ok.example.json",
   "examples/contracts/agent/response-confirm-draft-error.example.json",
   "index.html",
   "package.json",
@@ -69,7 +70,7 @@ for (const relativePath of required) {
 
 const packageJson = readJson("package.json");
 assert(packageJson.name === "strategy-flow-input", "Unexpected package name");
-assert(packageJson.version === "1.10.0", "Package version must be 1.10.0");
+assert(packageJson.version === "1.13.0", "Package version must be 1.13.0");
 assert(packageJson.files.includes("contracts"), "Package must include authority contracts");
 assert(packageJson.bin?.["strategy-flow-input"] === "./bin/strategy-flow-input.js", "Missing CLI bin entry");
 
@@ -627,6 +628,7 @@ const agentManifest = readJson("examples/contracts/agent/source-manifest.example
 const agentCorpus = readJson("examples/contracts/agent/evidence-corpus.example.json");
 const agentDraft = readJson("examples/contracts/agent/strategy-draft.example.json");
 const agentOkResponse = readJson("examples/contracts/agent/response-generate-draft-ok.example.json");
+const agentExportResponse = readJson("examples/contracts/agent/response-export-draft-ok.example.json");
 const agentErrorResponse = readJson("examples/contracts/agent/response-confirm-draft-error.example.json");
 const agentErrors = readJson("contracts/strategy-agent-errors-0.1.json");
 
@@ -687,8 +689,9 @@ for (const error of agentErrors.errors) {
   errorCodeSet.add(error.code);
   assert(Number.isInteger(error.httpStatus) && error.httpStatus >= 400 && error.httpStatus <= 599, `Invalid httpStatus: ${error.code}`);
   assert(typeof error.retryable === "boolean" && error.description.length > 0, `Invalid registry entry: ${error.code}`);
-  assert(["request", "source", "corpus", "draft", "review", "approval", "model", "internal"].includes(error.stage), `Invalid stage: ${error.code}`);
+  assert(["request", "source", "corpus", "draft", "export", "review", "approval", "model", "internal"].includes(error.stage), `Invalid stage: ${error.code}`);
 }
+assert(errorCodeSet.has("E_EXPORT_DIR_INVALID"), "Export error code must be registered");
 
 assert(agentDraft.schemaVersion === "strategy-agent-strategy-draft/0.1", "Agent draft version contract failed");
 assert(agentDraft.candidate.schemaVersion === "strategy-flow-input/0.8", "Draft candidate must use 0.8 create semantics");
@@ -743,12 +746,20 @@ assert(!("provenance" in confirmedExport) && !("evidenceCorpus" in confirmedExpo
 assert(agentOkResponse.schemaVersion === "strategy-agent-response/0.1" && agentOkResponse.status === "ok", "Agent ok envelope contract failed");
 assert(agentOkResponse.data && agentOkResponse.error === undefined, "Ok response must carry data and no error");
 assert(JSON.stringify(agentOkResponse.data.draft) === JSON.stringify(agentDraft), "Ok response draft must match the draft example");
+assert(agentExportResponse.command === "export-draft" && agentExportResponse.status === "ok", "Export example must be an ok export-draft envelope");
+assert(new Set(agentExportResponse.data.files.map(file => file.kind)).size === 2, "Export example must carry draft and corpus files");
+for (const file of agentExportResponse.data.files) {
+  assert(file.absolutePath.endsWith(file.fileName) && /^[0-9a-f]{64}$/.test(file.sha256), `Export file shape invalid: ${file.kind}`);
+  assert(file.urlPath.endsWith(file.fileName), `Export urlPath must point at the exported file: ${file.kind}`);
+}
+assert(agentExportResponse.data.editorUrlQuery.includes(encodeURIComponent(agentExportResponse.data.files.find(file => file.kind === "draft").urlPath)), "editorUrlQuery must encode the draft urlPath");
 assert(agentErrorResponse.status === "error" && agentErrorResponse.error && agentErrorResponse.data === undefined, "Agent error envelope contract failed");
 assert(errorCodeSet.has(agentErrorResponse.error.code), "Error response code must be registered");
 
 // strategy-agent M1-M4: deterministic parsing, stub model, idempotency,
 // one-time approval tokens, audit-backed case state, and the page gate.
 const {executeCommand, Store} = require(path.join(root, "agent"));
+assert(require(path.join(root, "agent")).COMMANDS.includes("export-draft"), "export-draft must be a registered agent command");
 const {buildDocx, buildXlsx, buildPptx} = require(path.join(root, "tests/fixtures/agent/office-fixtures.js"));
 const taxonomyContract = readJson("contracts/strategy-taxonomy-2026-09.json");
 const agentStoreDir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "strategy-agent-test-"));
@@ -857,6 +868,33 @@ assert(designer.parseAgentDraft(draftWith03Candidate).ok, "Draft parser must acc
 const {validateDraft} = require(path.join(root, "agent/validate"));
 assert(validateDraft(draftWith03Candidate, parsedCorpus).valid, "Agent cross-file validator must accept Design 0.3 candidates");
 assert(designer.parseAgentDraft({...generatedDraft, schemaVersion: "strategy-agent-strategy-draft/0.2"}).ok === false, "Draft parser must reject unknown versions");
+
+// export-draft: review files for the editor URL loop. The exported bytes are
+// the contract; hashes must describe them, and replay must not drift.
+const exportDir = path.join(agentStoreDir, "manual-export");
+const exportEnvelope = executeCommand({command: "export-draft", requestId: "req-test-export", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, outDir: exportDir}, store: agentStore});
+assert(exportEnvelope.status === "ok", `export-draft must succeed: ${JSON.stringify(exportEnvelope.error ?? null)}`);
+assert(exportEnvelope.data.files.length === 2 && exportEnvelope.data.nextAction === "review_in_editor", "export-draft must emit draft + corpus and point at the editor");
+assert(exportEnvelope.data.editorUrlQuery === undefined, "export outside the served cwd must not fabricate editorUrlQuery");
+const exportedDraftFile = exportEnvelope.data.files.find(file => file.kind === "draft");
+const exportedCorpusFile = exportEnvelope.data.files.find(file => file.kind === "corpus");
+assert(exportedDraftFile.fileName === `${generatedDraft.draftId}.draft.json`, "Exported draft file name must be deterministic");
+assert(exportedDraftFile.relativePath === `manual-export/${exportedDraftFile.fileName}`, "relativePath must be store-relative");
+assert(exportedDraftFile.sha256 === require("node:crypto").createHash("sha256").update(`${JSON.stringify(generatedDraft, null, 2)}\n`, "utf8").digest("hex"), "Draft hash must describe the written bytes");
+assert(JSON.parse(fs.readFileSync(exportedDraftFile.absolutePath, "utf8")).draftId === generatedDraft.draftId, "Exported draft bytes must round-trip");
+assert(!("fingerprint" in JSON.parse(fs.readFileSync(exportedCorpusFile.absolutePath, "utf8"))), "Exported corpus must match the review contract without store internals");
+const exportReplay = executeCommand({command: "export-draft", requestId: "req-test-export", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, outDir: exportDir}, store: agentStore});
+assert(exportReplay.replayed === true && JSON.stringify(exportReplay.data) === JSON.stringify(exportEnvelope.data), "export-draft replay must return the first response");
+const exportConflict = executeCommand({command: "export-draft", requestId: "req-test-export", input: {caseId: agentCaseId, draftId: generatedDraft.draftId}, store: agentStore});
+assert(exportConflict.error?.code === "E_REQUEST_ID_CONFLICT", "Changing outDir under one requestId must conflict");
+const defaultExport = executeCommand({command: "export-draft", requestId: "req-test-export-default", input: {caseId: agentCaseId, draftId: generatedDraft.draftId}, store: agentStore});
+assert(defaultExport.status === "ok" && defaultExport.data.files.every(file => file.absolutePath.startsWith(path.join(agentStoreDir, "cases", agentCaseId, "exports"))), "Default outDir must live inside the case exports directory");
+const exportMissingDraft = executeCommand({command: "export-draft", requestId: "req-test-export-missing", input: {caseId: agentCaseId, draftId: "sd-missing"}, store: agentStore});
+assert(exportMissingDraft.error?.code === "E_DRAFT_NOT_FOUND", "Exporting an unknown draft must fail");
+const exportBadDir = executeCommand({command: "export-draft", requestId: "req-test-export-bad-dir", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, outDir: path.join(agentStoreDir, "no-such-parent", "exports")}, store: agentStore});
+assert(exportBadDir.error?.code === "E_EXPORT_DIR_INVALID", "Unreachable parent directory must fail with E_EXPORT_DIR_INVALID");
+const exportEmptyDir = executeCommand({command: "export-draft", requestId: "req-test-export-empty-dir", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, outDir: " "}, store: agentStore});
+assert(exportEmptyDir.error?.code === "E_EXPORT_DIR_INVALID", "Blank outDir must fail instead of resolving to cwd");
 
 const earlyApproval = executeCommand({command: "request-approval", requestId: "req-test-early-approval", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, approver: "Terry"}, store: agentStore});
 assert(earlyApproval.error?.code === "E_DRAFT_UNCONFIRMED_REQUIRED_FIELD", "Approval must be blocked while fields are unresolved");

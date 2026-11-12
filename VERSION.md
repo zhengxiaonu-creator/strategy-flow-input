@@ -1,3 +1,14 @@
+# Version 1.13.0 — 2026-11-12
+
+Release tag: `v1.13.0`
+
+> v1.11.0 / v1.12.0 are published tags on the unmerged `codex/taxonomy-2026-10` lineage; this release continues the `main` lineage and skips those numbers.
+
+- Add the `export-draft` strategy-agent command to write deterministic draft + corpus review files for the editor, with `E_EXPORT_DIR_INVALID`, request-id idempotency, hashes, and audit records.
+- Serve the closed review loop in the editor: `?agentDraft=&agentCorpus=` URL parameters atomically hydrate the Agent drawer and auto-apply the candidate to the canvas, while fetch or contract failures leave the current document untouched.
+- Rewrite the agent skill around the materials → draft JSON → local editor → human-adjudicated dual-JSON loop; token approval stays an optional audit path.
+- Report the designer server version from `package.json` instead of a stale hardcoded string.
+
 # Version 1.10.0 — 2026-10-06
 
 Release tag: `v1.10.0`

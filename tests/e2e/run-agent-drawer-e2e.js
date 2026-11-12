@@ -5,8 +5,10 @@
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
+const {spawn} = require("node:child_process");
 const {chromium} = require("playwright");
 
 const root = path.resolve(__dirname, "../..");
@@ -85,6 +87,63 @@ const {buildDocx, buildXlsx, buildPptx} = require(path.join(root, "tests/fixture
   });
   assert.equal(exportGate.ready, false);
   assert.equal(exportGate.blocking.some(item => item.path === "strategy.strategyId"), false);
+
+  // Closed loop: export-draft writes review files inside the served checkout,
+  // and ?agentDraft=&agentCorpus= auto-applies the candidate without the drawer.
+  const servedExportDir = path.join(root, "strategy-agent-store", "e2e-url-loop-exports");
+  const exported = executeCommand({command: "export-draft", requestId: "req-e2e-export", input: {caseId, draftId: generated.data.draft.draftId, outDir: servedExportDir}, store});
+  assert.equal(exported.status, "ok", JSON.stringify(exported.error ?? null));
+  const draftFile = exported.data.files.find(file => file.kind === "draft");
+  const corpusFile = exported.data.files.find(file => file.kind === "corpus");
+  const draftUrlPath = `/strategy-agent-store/e2e-url-loop-exports/${draftFile.fileName}`;
+  const corpusUrlPath = `/strategy-agent-store/e2e-url-loop-exports/${corpusFile.fileName}`;
+
+  const port = await new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const {port: freePort} = probe.address();
+      probe.close(() => resolve(freePort));
+    });
+  });
+  const server = spawn(process.execPath, [path.join(root, "bin/strategy-flow-input.js"), "--port", String(port)], {cwd: root, stdio: ["ignore", "pipe", "pipe"]});
+  const serverErrors = [];
+  server.stderr.on("data", chunk => serverErrors.push(String(chunk)));
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    const deadline = Date.now() + 10_000;
+    for (;;) {
+      try {
+        const response = await fetch(baseUrl);
+        if (response.ok) break;
+      } catch (_) {/* server not ready yet */}
+      if (Date.now() > deadline) throw new Error(`designer server did not start: ${serverErrors.join("")}`);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    const loopPage = await browser.newPage({viewport: {width: 1480, height: 1000}});
+    loopPage.on("pageerror", error => issues.push(`url pageerror: ${error.message}`));
+    loopPage.on("console", message => {
+      if (message.type() === "error") issues.push(`url console: ${message.text()}`);
+    });
+    await loopPage.goto(`${baseUrl}/?agentDraft=${encodeURIComponent(draftUrlPath)}&agentCorpus=${encodeURIComponent(corpusUrlPath)}`);
+    await loopPage.waitForFunction(() => {
+      const value = JSON.parse(document.getElementById("jsonOutput").value);
+      return value.strategy?.strategyName === "通用客群激活策略" && value.nodes?.length === 2;
+    });
+    assert.equal(await loopPage.locator("#agentDrawer").isHidden(), true, "URL import must not force the drawer open");
+    await loopPage.click("#openAgentDrawerBtn");
+    assert.equal((await loopPage.locator("#agentProvenanceList .agent-item").count()) > 0, true);
+    await loopPage.click("#agentProvenanceList .agent-ref");
+    await loopPage.waitForFunction(() => document.getElementById("agentEvidenceView").textContent.includes("ev-"));
+    const urlImported = await loopPage.evaluate(() => JSON.parse(document.getElementById("jsonOutput").value));
+    assert.equal("provenance" in urlImported, false);
+    assert.equal("strategyId" in urlImported.strategy, false);
+    await loopPage.close();
+  } finally {
+    server.kill("SIGTERM");
+    fs.rmSync(servedExportDir, {recursive: true, force: true});
+  }
+  assert.deepEqual(serverErrors, []);
 
   assert.deepEqual(issues, []);
   await browser.close();

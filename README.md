@@ -265,7 +265,7 @@ Agent 通道协议见 `references/agent-protocol.md`，契约只新增、不改�
 
 #### Agent 接入 skill
 
-仓库内置可复制的接入指引：[`skills/strategy-flow-agent/SKILL.md`](skills/strategy-flow-agent/SKILL.md)。该 skill 面向 Hermes、openclaw、Codex 等 Agent，覆盖材料拆解、证据引用、业务人员提问、状态恢复、编辑器交接和可选审计路径。
+仓库内置可复制的接入指引：[`skills/strategy-flow-agent/SKILL.md`](skills/strategy-flow-agent/SKILL.md)。该 skill 面向 Hermes、openclaw、Codex 等 Agent，覆盖材料拆解、证据引用、业务人员提问、状态恢复、草稿导出、本地编辑器自动呈现和可选审计路径。
 
 - 在本仓库内运行时，可直接让 Agent 读取上述 skill 路径。
 - 接入外部 Agent 时，复制整个 `skills/strategy-flow-agent/` 目录到目标 Agent 约定的 skill 目录。
@@ -277,6 +277,11 @@ Agent 通道协议见 `references/agent-protocol.md`，契约只新增、不改�
 # CLI 入口（状态默认落在 ./strategy-agent-store）
 npx strategy-agent parse-sources --file 需求.docx --file 流程.xlsx --request-id req-parse-1
 npx strategy-agent generate-draft --case <local-workspace-id> --request-id req-draft-1
+npx strategy-agent export-draft --case <local-workspace-id> --draft <sd-id> --request-id req-export-1
+
+# 闭环呈现：起本地编辑器，浏览器打开返回的 editorUrlQuery
+node bin/strategy-flow-input.js --port 4173
+# http://127.0.0.1:4173/?agentDraft=/strategy-agent-store/cases/<case>/exports/<sd-id>.draft.json&agentCorpus=/strategy-agent-store/cases/<case>/exports/<ec-id>.corpus.json
 
 # 可选审计路径；默认路径是导入编辑器、人工修正后导出双 JSON
 npx strategy-agent resolve-draft --case <local-workspace-id> --draft <sd-id> --resolved 'metadata:/submitDate=2026-08-30'
@@ -284,7 +289,7 @@ npx strategy-agent request-approval --case <local-workspace-id> --draft <sd-id> 
 npx strategy-agent confirm-draft --case <local-workspace-id> --draft <sd-id> --token at-... --confirmed-by Terry
 ```
 
-页面顶栏「Agent 草稿」导入 draft JSON 与 corpus JSON 后逐项核对证据；证据待办不阻断编辑器导入，人工修正后由导出边界保证双 JSON 契约。
+页面通过 `?agentDraft=&agentCorpus=` 自动加载草稿并把候选导入画布；顶栏「Agent 草稿」抽屉用于逐项核对证据。证据待办不阻断导入，人工修正后由导出边界保证双 JSON 契约。
 
 本地验证：
 

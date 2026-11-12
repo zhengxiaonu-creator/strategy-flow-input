@@ -25,6 +25,7 @@ Commands:
   parse-sources     Parse local files into an evidence corpus
   generate-draft    Generate a provenance-backed strategy draft (offline stub)
   get-draft         Read one draft
+  export-draft      Write draft + corpus review JSON files for the editor
   resolve-draft     Fill missing facts as a human (no token needed)
   request-approval  Issue an optional audit token for a schema-clean draft
   confirm-draft     Record an optional audit confirmation with a one-time token
@@ -36,6 +37,7 @@ Options:
   --file <path>           Input file for parse-sources (repeatable)
   --corpus <id>           Corpus id for generate-draft
   --draft <id>            Draft id
+  --out-dir <dir>         Output directory for export-draft (default <store>/cases/<case>/exports)
   --token <token>         Approval token value
   --approver <name>       Approver display name
   --confirmed-by <name>   Confirmer identity
@@ -68,6 +70,7 @@ for (let index = 1; index < args.length; index += 1) {
   else if (argument === "--file") options.files.push(args[++index]);
   else if (argument === "--corpus") options.corpusId = args[++index];
   else if (argument === "--draft") options.draftId = args[++index];
+  else if (argument === "--out-dir") options.outDir = args[++index];
   else if (argument === "--token") options.approvalToken = args[++index];
   else if (argument === "--approver") options.approver = args[++index];
   else if (argument === "--confirmed-by") options.confirmedBy = args[++index];
@@ -85,6 +88,7 @@ const input = {
   caseId: options.caseId,
   corpusId: options.corpusId,
   draftId: options.draftId,
+  outDir: options.outDir,
   approvalToken: options.approvalToken,
   approver: options.approver,
   confirmedBy: options.confirmedBy,

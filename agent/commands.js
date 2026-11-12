@@ -9,7 +9,7 @@ const {generateDraft} = require("./models/stub");
 const {validateManifest, validateCorpus, validateDraft, resolvePointer} = require("./validate");
 const {Store} = require("./store");
 
-const COMMANDS = ["parse-sources", "generate-draft", "get-draft", "resolve-draft", "request-approval", "confirm-draft", "discard-draft", "get-case"];
+const COMMANDS = ["parse-sources", "generate-draft", "get-draft", "export-draft", "resolve-draft", "request-approval", "confirm-draft", "discard-draft", "get-case"];
 const TOKEN_TTL_MS = 10 * 60 * 1000;
 
 function ok(command, requestId, data, replayed = false) {
@@ -133,11 +133,12 @@ function executeCommand({command, requestId, input = {}, store, now = new Date()
   }
   const agentStore = store ?? new Store(process.env.STRATEGY_AGENT_STORE || "./strategy-agent-store");
   const stampedAt = timestamp(now);
-  const replayable = ["parse-sources", "generate-draft", "resolve-draft", "confirm-draft", "discard-draft"].includes(command);
+  const replayable = ["parse-sources", "generate-draft", "export-draft", "resolve-draft", "confirm-draft", "discard-draft"].includes(command);
   const fingerprint = replayable
     ? inputFingerprint(command, command === "parse-sources"
       ? {caseId: input.caseId, files: (input.files ?? []).map(file => [file.fileName, file.mimeType, file.contentBase64?.length ?? 0])}
       : command === "generate-draft" ? {caseId: input.caseId, corpusId: input.corpusId, model: input.model}
+      : command === "export-draft" ? {caseId: input.caseId, draftId: input.draftId, outDir: input.outDir}
       : command === "resolve-draft" ? {caseId: input.caseId, draftId: input.draftId, resolvedFields: input.resolvedFields}
       : command === "confirm-draft" ? {caseId: input.caseId, draftId: input.draftId, approvalToken: input.approvalToken, resolvedFields: input.resolvedFields}
       : {caseId: input.caseId, draftId: input.draftId})
@@ -161,6 +162,7 @@ function runCommand({command, requestId, input, store, now, designer, taxonomy})
     if (command === "parse-sources") return parseSources({requestId, input, store, now});
     if (command === "generate-draft") return generateDraftCommand({requestId, input, store, now, designer, taxonomy});
     if (command === "get-draft") return getDraft({requestId, input, store});
+    if (command === "export-draft") return exportDraft({requestId, input, store, now});
     if (command === "resolve-draft") return resolveDraft({requestId, input, store, now, designer});
     if (command === "request-approval") return requestApproval({requestId, input, store, now, designer});
     if (command === "confirm-draft") return confirmDraft({requestId, input, store, now, designer});
@@ -252,6 +254,81 @@ function getDraft({requestId, input, store}) {
   const draft = store.readDraft(input.caseId, input.draftId);
   if (!draft) return fail("get-draft", requestId, "E_DRAFT_NOT_FOUND", `草稿不存在：${input.draftId}`);
   return ok("get-draft", requestId, {draft});
+}
+
+// Export writes the review-side contract files (draft + corpus), never the
+// internal candidate. The editor consumes these exact bytes, so hashes must
+// describe the files on disk, not an in-memory shape.
+function exportDraft({requestId, input, store, now}) {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const caseRecord = requireCase(input, store, now);
+  const draft = store.readDraft(input.caseId, input.draftId);
+  if (!draft) return fail("export-draft", requestId, "E_DRAFT_NOT_FOUND", `草稿不存在：${input.draftId}`);
+  if (draft.reviewState.status === "discarded") {
+    return fail("export-draft", requestId, "E_DRAFT_STATE_INVALID", `草稿状态不允许导出：${draft.reviewState.status}`);
+  }
+  const corpusRecord = store.readCorpus(input.caseId, draft.evidenceCorpus.corpusId);
+  if (!corpusRecord) return fail("export-draft", requestId, "E_CORPUS_NOT_FOUND", `证据库不存在：${draft.evidenceCorpus.corpusId}`);
+  const {fingerprint, ...corpus} = corpusRecord;
+  const validation = validateDraft(draft, corpus);
+  if (!validation.valid) {
+    return fail("export-draft", requestId, "E_DRAFT_INVALID", "草稿未通过 envelope / corpus 校验，禁止导出。", validation.errors.map(message => ({field: message})));
+  }
+  if (input.outDir !== undefined && !String(input.outDir).trim()) {
+    return fail("export-draft", requestId, "E_EXPORT_DIR_INVALID", "outDir 不能为空字符串。");
+  }
+  const outDir = input.outDir === undefined ? path.join(store.caseDir(input.caseId), "exports") : path.resolve(String(input.outDir));
+  if (!outDir || !path.isAbsolute(outDir)) return fail("export-draft", requestId, "E_EXPORT_DIR_INVALID", "outDir 必须是可解析的非空目录路径。");
+  try {
+    fs.accessSync(path.dirname(outDir));
+  } catch (_) {
+    return fail("export-draft", requestId, "E_EXPORT_DIR_INVALID", `outDir 父目录不可访问：${path.dirname(outDir)}`);
+  }
+  const toPosix = value => value.split(path.sep).join("/");
+  const files = [["draft", `${draft.draftId}.draft.json`, draft], ["corpus", `${draft.evidenceCorpus.corpusId}.corpus.json`, corpus]].map(([kind, fileName, value]) => {
+    const content = `${JSON.stringify(value, null, 2)}\n`;
+    const absolutePath = path.join(outDir, fileName);
+    store.writeJson(absolutePath, value);
+    const cwdRelative = path.relative(process.cwd(), absolutePath);
+    return {
+      kind,
+      fileName,
+      absolutePath,
+      relativePath: toPosix(path.relative(store.rootDir, absolutePath)),
+      ...(cwdRelative.startsWith("..") ? {} : {urlPath: `/${toPosix(cwdRelative)}`}),
+      sha256: crypto.createHash("sha256").update(content, "utf8").digest("hex"),
+    };
+  });
+  if (draft.reviewState.status === "draft") caseRecord.status = "draft_exported";
+  caseRecord.nextAction = "review_in_editor";
+  store.saveCase(input.caseId, caseRecord, now);
+  store.appendAudit(input.caseId, {
+    at: now,
+    command: "export-draft",
+    requestId,
+    outcome: "ok",
+    draftId: draft.draftId,
+    outDir,
+    files: files.map(file => ({kind: file.kind, absolutePath: file.absolutePath, sha256: file.sha256})),
+  });
+  const draftFile = files.find(file => file.kind === "draft");
+  const corpusFile = files.find(file => file.kind === "corpus");
+  // urlPath is only valid when the store sits under the directory the editor
+  // server serves. Outside it, make the agent reconstruct URLs from
+  // absolutePath instead of handing back a silently wrong relative path.
+  const editorUrlQuery = draftFile.urlPath && corpusFile.urlPath
+    ? `?agentDraft=${encodeURIComponent(draftFile.urlPath)}&agentCorpus=${encodeURIComponent(corpusFile.urlPath)}`
+    : undefined;
+  return ok("export-draft", requestId, {
+    caseId: input.caseId,
+    draftId: draft.draftId,
+    outDir,
+    storeDir: store.rootDir,
+    files,
+    nextAction: "review_in_editor",
+    ...(editorUrlQuery === undefined ? {} : {editorUrlQuery}),
+  });
 }
 
 function requestApproval({requestId, input, store, now, designer}) {

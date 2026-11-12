@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "strategy-agent-response/0.1",
+  "requestId": "req-export-20260830-001",
+  "command": "export-draft",
+  "status": "ok",
+  "replayed": false,
+  "data": {
+    "caseId": "AG-20260830-001",
+    "draftId": "sd-20260830-001",
+    "outDir": "/checkout/strategy-agent-store/cases/AG-20260830-001/exports",
+    "storeDir": "/checkout/strategy-agent-store",
+    "files": [
+      {
+        "kind": "draft",
+        "fileName": "sd-20260830-001.draft.json",
+        "absolutePath": "/checkout/strategy-agent-store/cases/AG-20260830-001/exports/sd-20260830-001.draft.json",
+        "relativePath": "cases/AG-20260830-001/exports/sd-20260830-001.draft.json",
+        "urlPath": "/strategy-agent-store/cases/AG-20260830-001/exports/sd-20260830-001.draft.json",
+        "sha256": "e1a4b6c7d8b6c7a8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2"
+      },
+      {
+        "kind": "corpus",
+        "fileName": "ec-20260830-001.corpus.json",
+        "absolutePath": "/checkout/strategy-agent-store/cases/AG-20260830-001/exports/ec-20260830-001.corpus.json",
+        "relativePath": "cases/AG-20260830-001/exports/ec-20260830-001.corpus.json",
+        "urlPath": "/strategy-agent-store/cases/AG-20260830-001/exports/ec-20260830-001.corpus.json",
+        "sha256": "b2006e77ad6e73147784c0d4a78e0d1048b716d9ff029a6e115fa80ddd032030"
+      }
+    ],
+    "nextAction": "review_in_editor",
+    "editorUrlQuery": "?agentDraft=%2Fstrategy-agent-store%2Fcases%2FAG-20260830-001%2Fexports%2Fsd-20260830-001.draft.json&agentCorpus=%2Fstrategy-agent-store%2Fcases%2FAG-20260830-001%2Fexports%2Fec-20260830-001.corpus.json"
+  }
+}

@@ -4747,6 +4747,44 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       toast(`Agent 草稿已导入编辑器；待办 × ${agentDraftGate(agentDraft).warnings.length}，请人工裁决`);
       el("agentDrawer").hidden = true;
     });
+    // Closed loop entry: export-draft writes review files inside the served
+    // checkout, so ?agentDraft=&agentCorpus= can hydrate and apply the
+    // candidate without a manual file picker. Loading is atomic: if any fetch
+    // or contract parse fails, the current canvas state stays untouched.
+    async function loadAgentFromLocation() {
+      const params = new URLSearchParams(window.location.search);
+      const draftUrl = params.get("agentDraft");
+      const corpusUrl = params.get("agentCorpus");
+      if (!draftUrl && !corpusUrl) return;
+      if (window.location.protocol === "file:") {
+        toast("Agent 草稿 URL 导入需要通过本地服务打开编辑器", true);
+        return;
+      }
+      try {
+        if (!draftUrl) throw new Error("缺少 agentDraft 参数");
+        const draftResponse = await fetch(draftUrl, {cache: "no-store"});
+        if (!draftResponse.ok) throw new Error(`draft HTTP ${draftResponse.status}`);
+        const parsed = parseAgentDraft(await draftResponse.json());
+        if (!parsed.ok) throw new Error(parsed.error);
+        let corpus = null;
+        if (corpusUrl) {
+          const corpusResponse = await fetch(corpusUrl, {cache: "no-store"});
+          if (!corpusResponse.ok) throw new Error(`corpus HTTP ${corpusResponse.status}`);
+          corpus = await corpusResponse.json();
+          if (corpus.schemaVersion !== "strategy-agent-evidence-corpus/0.1") {
+            throw new Error("证据库版本必须是 strategy-agent-evidence-corpus/0.1");
+          }
+        }
+        agentDraft = parsed.draft;
+        agentCorpus = corpus;
+        applyImport(JSON.stringify(agentDraft.candidate), true);
+        applyMetadataImport(JSON.stringify(agentDraft.registrationMetadataCandidate), true);
+        renderAgentDrawer();
+        toast(`Agent 草稿已通过 URL 导入编辑器；待办 × ${agentDraftGate(agentDraft).warnings.length}，请人工裁决`);
+      } catch (error) {
+        toast(`Agent 草稿 URL 导入失败：${error.message}`, true);
+      }
+    }
     document.addEventListener("keydown", event => {
       if (event.key === "Escape" && !moreActionsMenu.hidden) {
         setMoreActions(false);
@@ -4879,6 +4917,7 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
     if (!loadDraft()) documentState = sampleDocument();
     loadLayout();
     renderAll();
+    loadAgentFromLocation();
   }
 
   if (typeof window !== "undefined" && typeof document !== "undefined") {

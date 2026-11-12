@@ -16,7 +16,7 @@
       "description": "Caller-supplied idempotency key. Same requestId plus same input fingerprint must return the cached response with replayed=true."
     },
     "command": {
-      "enum": ["parse-sources", "generate-draft", "get-draft", "resolve-draft", "request-approval", "confirm-draft", "discard-draft", "get-case"]
+      "enum": ["parse-sources", "generate-draft", "get-draft", "export-draft", "resolve-draft", "request-approval", "confirm-draft", "discard-draft", "get-case"]
     },
     "status": {
       "enum": ["ok", "error"]
