@@ -1,6 +1,6 @@
 {
   "name": "strategy-flow-input",
-  "version": "1.13.1",
+  "version": "1.14.0",
   "description": "EBSCN strategy flow orchestration designer for strategy-flow-input JSON and Mermaid",
   "private": true,
   "license": "UNLICENSED",
@@ -22,7 +22,7 @@
   "scripts": {
     "start": "node ./bin/strategy-flow-input.js",
     "test": "node ./scripts/test.js",
-    "test:e2e": "node tests/e2e/run-agent-drawer-e2e.js"
+    "test:e2e": "node tests/e2e/run-agent-url-import-e2e.js"
   },
   "files": [
     "agent",

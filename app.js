@@ -4663,90 +4663,10 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
     el("closeRegistrationDrawerBtn").addEventListener("click", () => {
       registrationDrawer.hidden = true;
     });
+    // The Agent drawer was removed: URL import is the single Agent entry and
+    // provenance stays in the draft JSON contract, not in a duplicate UI.
     let agentDraft = null;
-    let agentCorpus = null;
-    const agentEvidence = evidenceId => {
-      const fragment = agentCorpus?.fragments?.find(item => item.evidenceId === evidenceId);
-      if (!fragment) return `证据 ${evidenceId}：未导入证据库，无法预览原文。`;
-      return `【${fragment.evidenceId}】${fragment.fileId} · ${fragment.fragmentType}\n${fragment.text}`;
-    };
-    const renderAgentDrawer = () => {
-      const meta = el("agentDraftMeta");
-      const provenanceList = el("agentProvenanceList");
-      const questionList = el("agentQuestionList");
-      if (!agentDraft) {
-        meta.textContent = "尚未导入草稿。先用 strategy-agent generate-draft 生成，再导入此处审查。";
-        provenanceList.innerHTML = "";
-        questionList.innerHTML = "";
-        el("agentImportCandidateBtn").disabled = true;
-        return;
-      }
-      const gate = agentDraftGate(agentDraft);
-      meta.innerHTML = `草稿 <b>${escapeHtml(agentDraft.draftId)}</b> · ${agentCorpus ? "证据库已导入" : "证据库未导入"}`
-        + `<br>轻量审查：可导入编辑器 · 待办 × ${gate.warnings.length}`;
-      provenanceList.innerHTML = (agentDraft.provenance ?? []).map(item => `
-        <div class="agent-item">
-          <span class="agent-badge ${item.status}">${item.status}</span>
-          <code>${escapeHtml(item.target ?? "design")}${escapeHtml(item.pointer)}</code>
-          <span class="agent-refs">${(item.evidenceRefs ?? []).map(ref =>
-            `<button type="button" class="agent-ref" data-evidence-id="${escapeHtml(ref)}">${escapeHtml(ref)}</button>`).join(" ")}</span>
-        </div>`).join("") || "<p>无 provenance。</p>";
-      questionList.innerHTML = (agentDraft.openQuestions ?? []).map(question => `
-        <div class="agent-item">
-          <code>${escapeHtml(question.target ?? "design")}${escapeHtml(question.pointer)}</code>
-          <span>${escapeHtml(question.question)}</span>
-        </div>`).join("") || "<p>无待确认问题。</p>";
-      el("agentImportCandidateBtn").disabled = false;
-    };
-    el("openAgentDrawerBtn").addEventListener("click", () => {
-      el("agentDrawer").hidden = false;
-      renderAgentDrawer();
-    });
-    el("closeAgentDrawerBtn").addEventListener("click", () => {
-      el("agentDrawer").hidden = true;
-    });
-    el("agentLoadDraftBtn").addEventListener("click", () => el("agentDraftFile").click());
-    el("agentDraftFile").addEventListener("change", async event => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      try {
-        const parsed = parseAgentDraft(JSON.parse(await file.text()));
-        if (!parsed.ok) throw new Error(parsed.error);
-        agentDraft = parsed.draft;
-        renderAgentDrawer();
-        toast("Agent 草稿已加载");
-      } catch (error) {
-        toast(`Agent 草稿加载失败：${error.message}`, true);
-      }
-      event.target.value = "";
-    });
-    el("agentLoadCorpusBtn").addEventListener("click", () => el("agentCorpusFile").click());
-    el("agentCorpusFile").addEventListener("change", async event => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      try {
-        const parsed = JSON.parse(await file.text());
-        if (parsed.schemaVersion !== "strategy-agent-evidence-corpus/0.1") throw new Error("证据库版本必须是 strategy-agent-evidence-corpus/0.1");
-        agentCorpus = parsed;
-        renderAgentDrawer();
-        toast("Agent 证据库已加载");
-      } catch (error) {
-        toast(`Agent 证据库加载失败：${error.message}`, true);
-      }
-      event.target.value = "";
-    });
-    el("agentProvenanceList").addEventListener("click", event => {
-      const button = event.target.closest("[data-evidence-id]");
-      if (!button) return;
-      el("agentEvidenceView").textContent = agentEvidence(button.dataset.evidenceId);
-    });
-    el("agentImportCandidateBtn").addEventListener("click", () => {
-      if (!agentDraft) return;
-      applyImport(JSON.stringify(agentDraft.candidate), true);
-      applyMetadataImport(JSON.stringify(agentDraft.registrationMetadataCandidate), true);
-      toast(`Agent 草稿已导入编辑器；待办 × ${agentDraftGate(agentDraft).warnings.length}，请人工裁决`);
-      el("agentDrawer").hidden = true;
-    });
+
     // Closed loop entry: export-draft writes review files inside the served
     // checkout, so ?agentDraft=&agentCorpus= can hydrate and apply the
     // candidate without a manual file picker. Loading is atomic: if any fetch
@@ -4776,10 +4696,8 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
           }
         }
         agentDraft = parsed.draft;
-        agentCorpus = corpus;
         applyImport(JSON.stringify(agentDraft.candidate), true);
         applyMetadataImport(JSON.stringify(agentDraft.registrationMetadataCandidate), true);
-        renderAgentDrawer();
         toast(`Agent 草稿已通过 URL 导入编辑器；待办 × ${agentDraftGate(agentDraft).warnings.length}，请人工裁决`);
       } catch (error) {
         toast(`Agent 草稿 URL 导入失败：${error.message}`, true);
@@ -4792,7 +4710,6 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       }
       if (event.key === "Escape" && !el("exportDrawer").hidden) el("exportDrawer").hidden = true;
       if (event.key === "Escape" && !registrationDrawer.hidden) registrationDrawer.hidden = true;
-      if (event.key === "Escape" && !el("agentDrawer").hidden) el("agentDrawer").hidden = true;
     });
 
     el("issueList").addEventListener("click", event => {

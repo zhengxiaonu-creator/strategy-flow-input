@@ -71,7 +71,7 @@ strategy-agent export-draft \
 
 - 从 `data.files` 读取 draft / corpus 两个文件的 `absolutePath`、`sha256`；当 store 位于被服务目录内时优先使用 `data.editorUrlQuery`。
 - 在仓库根目录启动编辑器：`node bin/strategy-flow-input.js --port 4173`（或 `npm start -- --port 4173`），然后用系统默认浏览器打开 `http://127.0.0.1:4173/<editorUrlQuery 去掉开头 ?>`。
-- 带 `?agentDraft=&agentCorpus=` 的页面会把候选自动导入画布并替换当前编辑状态；导入失败只提示错误，不动画布。抽屉不自动打开，业务人员可随时点顶栏「Agent 草稿」核对 provenance / openQuestions / evidence。
+- 带 `?agentDraft=&agentCorpus=` 的页面会把候选自动导入画布并替换当前编辑状态；导入失败只提示错误，不动画布。业务人员直接在画布上裁决；字段来源与待办保留在 draft JSON 的 provenance / openQuestions 契约里，由 Agent 在汇报时摊开。
 - 不要把 `urlPath` 拼到别的域名或端口之外；服务只托管仓库内文件。
 
 ### 4. 审查与协作
@@ -99,7 +99,7 @@ strategy-agent get-case \
 
 ### 6. 编辑器交接与交付
 
-- URL 导入是主路径：`?agentDraft=&agentCorpus=` 自动上画布；页面顶栏「Agent 草稿」抽屉用于逐项核对 provenance / openQuestions / evidence，文件手工导入仅作为无本地服务时的兜底。
+- URL 导入是唯一 Agent 入口：`?agentDraft=&agentCorpus=` 自动上画布；编辑器不再提供 Agent 草稿抽屉或手工双文件导入。
 - 新候选默认 no-track。业务人员确认需要泳道归属后，先显式启用 Track 并创建 Track，再为卡片选择或批量归属；批量归属只能选择已存在的 Track / 看板列，不改变排序，也不代表 Agent 可以推断归属。
 - 业务人员拖拽流转规则起点 / 终点时，编辑器只改写 `edges[].from` / `edges[].to`；`label`、双行为、确认状态和 `layout.normalOffset` 保持不变。Agent 不得把这次布局操作描述成业务话术或行为变化。
 - 对象分类卡片必须在人工确认后创建或修改；导出前需满足过程动作、出边和无客户触达内容的约束。

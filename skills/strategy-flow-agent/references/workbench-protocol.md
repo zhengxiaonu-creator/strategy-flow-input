@@ -64,7 +64,7 @@ strategy-agent export-draft \
 - 默认 `outDir` 是 `<store>/cases/<caseId>/exports/`；显式 `--out-dir` 时必须是可写绝对或相对目录。
 - 成功后 `data.files` 包含 `draft` 与 `corpus` 两份文件，每份带 `absolutePath`、`relativePath`、`sha256`；当 store 位于当前工作目录内时额外带 `urlPath`，并在 `data.editorUrlQuery` 给出可直接拼接的查询串。
 - 导出会重算 draft / corpus 契约校验：`E_DRAFT_INVALID` 表示 envelope 或证据引用损坏，`E_DRAFT_NOT_FOUND` / `E_CORPUS_NOT_FOUND` 表示 case 内缺 artifact，`E_EXPORT_DIR_INVALID` 表示 outDir 不可用，`E_DRAFT_STATE_INVALID` 表示草稿已丢弃。openQuestions 与输出契约待办不阻断导出，它们属于编辑器内的人工裁决。
-- 编辑器服务从仓库根目录启动（`node bin/strategy-flow-input.js --port 4173`），浏览器打开 `http://127.0.0.1:4173/` + `editorUrlQuery`。页面把 `?agentDraft=` 指向的候选自动导入画布并替换当前编辑状态；`agentCorpus` 供抽屉预览证据原文。任一 fetch 或契约解析失败时页面只报错、不动画布。
+- 编辑器服务从仓库根目录启动（`node bin/strategy-flow-input.js --port 4173`），浏览器打开 `http://127.0.0.1:4173/` + `editorUrlQuery`。页面把 `?agentDraft=` 指向的候选自动导入画布并替换当前编辑状态；`agentCorpus` 只做契约校验，供闭环校验证据文件可服务。任一 fetch 或契约解析失败时页面只报错、不动画布。
 - 幂等：`requestId` 指纹包含 `caseId`、`draftId`、`outDir`；换 `outDir` 必须换新 `requestId`。重放返回首次响应，不重复写盘。
 
 ## 幂等与错误处理
@@ -94,7 +94,7 @@ strategy-agent get-case \
 - `resolve-draft` 用于人工补齐事实，输入必须来自业务人员明确给出的值；Agent 不要替用户编一个默认值。
 - `resolvedFields` 的 pointer 必须指向 draft candidate 或 metadata 的真实字段；一次只提交已确认的字段。
 - 口头确认不能被 Agent 改写成带证据的 `supported`。通过 `resolve-draft` 会形成 `human_resolved` 审计；编辑器修正则进入 canonical 编辑状态。
-- 主路径是 URL 自动导入：`?agentDraft=&agentCorpus=` 直接把候选上画布；页面顶栏「Agent 草稿」抽屉用于逐项核对 provenance / openQuestions / evidence，手工文件导入仅作兜底。
+- URL 自动导入是唯一 Agent 入口：`?agentDraft=&agentCorpus=` 直接把候选上画布；编辑器没有 Agent 草稿抽屉。provenance / openQuestions 保留在 draft JSON 契约中，Agent 汇报审查结论时引用。
 - 默认路径是：待办可见 → 人工修正 → 导出边界校验 → 导出 Design 0.8 与 Metadata 2.0。证据待办本身不阻断编辑器导入。
 - 新建策略导出时省略 `registrationCaseId` 与 `strategyId`。看板提交注册后返回 CaseID，正式注册后返回策略编号；只有用户明确要继续已有提交或更新已有正式策略时才询问对应看板返回值。
 - 对象分类卡片导出前必须满足：至少一个 `processActions`、无 `strategyActions`、有出边、所有出边对象行为为 `no_requirement`；对应阻断码为 `CLASSIFICATION_PROCESS_ACTION_REQUIRED`、`CLASSIFICATION_STRATEGY_ACTION_FORBIDDEN`、`CLASSIFICATION_OUTGOING_EDGE_REQUIRED`、`CLASSIFICATION_SUBJECT_BEHAVIOR_INVALID`。

@@ -93,7 +93,7 @@ index.html
 
 ### 编辑器信息架构
 
-- 顶栏常驻“导入（下拉含 Design / 元数据）/ 本策略注册信息 / Agent 草稿 / 导出”；撤销、清空、自动布局等低频操作在“更多”菜单。
+- 顶栏常驻“导入（下拉含 Design / 元数据）/ 本策略注册信息 / 导出”；撤销、清空、自动布局等低频操作在“更多”菜单。
 - 右侧属性栏专用于高频“当前对象”编辑：流程卡片、多选卡片、流转规则、客户触达内容和执行跟进动作。
 - “基础信息 / 策略标签 / 元数据”属于低频全局配置，统一收进顶部“本策略注册信息”抽屉。
 - 策略标签按“客群识别 / 业务场景与策略类型 / 触达配置 / 自定义标签提案”分组。
@@ -289,7 +289,7 @@ npx strategy-agent request-approval --case <local-workspace-id> --draft <sd-id> 
 npx strategy-agent confirm-draft --case <local-workspace-id> --draft <sd-id> --token at-... --confirmed-by Terry
 ```
 
-页面通过 `?agentDraft=&agentCorpus=` 自动加载草稿并把候选导入画布；顶栏「Agent 草稿」抽屉用于逐项核对证据。证据待办不阻断导入，人工修正后由导出边界保证双 JSON 契约。
+页面通过 `?agentDraft=&agentCorpus=` 自动加载草稿并把候选直接导入画布，无中间审查抽屉。字段来源与待办保留在 draft JSON 的 provenance / openQuestions 契约中；人工在画布上修正，导出边界保证双 JSON 契约。
 
 本地验证：
 
@@ -299,7 +299,7 @@ NODE_PATH=<playwright node_modules> CHROME_PATH=<chrome> npm run test:e2e
 NODE_PATH=<playwright node_modules> CHROME_PATH=<chrome> node tests/e2e/run-strategy-flow-designer-e2e.js
 ```
 
-第一条是包与契约检查；第二条覆盖 Agent 草稿抽屉；第三条覆盖设计器画布、属性栏、导入导出和 round-trip。
+第一条是包与契约检查；第二条覆盖 Agent URL 闭环导入；第三条覆盖设计器画布、属性栏、导入导出和 round-trip。
 
 ## 时间与状态
 

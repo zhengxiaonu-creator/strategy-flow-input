@@ -1,3 +1,12 @@
+# Version 1.14.0 — 2026-11-13
+
+Release tag: `v1.14.0`
+
+- Extract campaign documents into a filled board: module × condition × benefit tables become process cards plus evidence-cited strategy actions; title, audience, and activity period populate strategy facts and metadata (`effectiveFrom` normalizes the start date).
+- Replace hardcoded placeholder provenance with a dynamic `待确认` leaf walk so every graph shape surfaces its real gaps.
+- Remove the Agent draft drawer and its manual dual-file import; `?agentDraft=&agentCorpus=` URL import is now the single Agent entry, and provenance / openQuestions stay in the draft JSON contract.
+- Rename the agent E2E to `run-agent-url-import-e2e.js` and assert the removed drawer cannot regress.
+
 # Version 1.13.1 — 2026-11-13
 
 Release tag: `v1.13.1`

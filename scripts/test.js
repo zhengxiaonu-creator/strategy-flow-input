@@ -70,7 +70,7 @@ for (const relativePath of required) {
 
 const packageJson = readJson("package.json");
 assert(packageJson.name === "strategy-flow-input", "Unexpected package name");
-assert(packageJson.version === "1.13.1", "Package version must be 1.13.1");
+assert(packageJson.version === "1.14.0", "Package version must be 1.14.0");
 assert(packageJson.files.includes("contracts"), "Package must include authority contracts");
 assert(packageJson.bin?.["strategy-flow-input"] === "./bin/strategy-flow-input.js", "Missing CLI bin entry");
 
@@ -882,6 +882,37 @@ assert(proseDraftEnvelope.data.draft.provenance.some(item => item.pointer === "/
 assert(!proseDraftEnvelope.data.draft.provenance.some(item => item.pointer === "/nodes" || item.pointer === "/edges"), "Array-level pointers must not claim missing");
 assert(proseDraftEnvelope.data.draft.openQuestions.some(item => item.pointer === "/nodes"), "Missing flow table must surface an open question");
 
+// Campaign materials with module × condition × benefit tables must produce a
+// filled, evidence-cited board instead of the placeholder scaffold.
+const campaignDocx = buildDocx({
+  paragraphs: [
+    {text: "2027年财富升级礼", style: "Heading1"},
+    {text: "活动时间：2027.1.1-2027.6.30"},
+    {text: "活动对象"},
+    {text: "全司2027年以前开户、风险等级C3及以上、个人正常户"},
+  ],
+  table: {
+    columns: ["活动模块", "达标条件", "权益"],
+    rows: [["见面礼", "2027年以前开户", "新客礼包"], ["资产达标礼", "月日均1万以上", "3选1权益包"]],
+  },
+});
+const campaignParse = executeCommand({command: "parse-sources", requestId: "req-test-campaign-parse", input: {files: [{fileName: "campaign.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", contentBase64: campaignDocx.toString("base64")}]}, store: agentStore});
+assert(campaignParse.status === "ok", "Campaign parse must succeed");
+const campaignDraftEnvelope = executeCommand({command: "generate-draft", requestId: "req-test-campaign-draft", input: {caseId: campaignParse.data.caseId}, store: agentStore});
+assert(campaignDraftEnvelope.status === "ok", `Campaign draft must generate: ${JSON.stringify(campaignDraftEnvelope.error ?? null)}`);
+const campaignDraft = campaignDraftEnvelope.data.draft;
+const campaignCandidate = campaignDraft.candidate;
+assert(campaignCandidate.strategy.strategyName === "2027年财富升级礼", "Campaign title must become the strategy name");
+assert(campaignCandidate.nodes.length === 4, "Campaign board must be entry + modules + outcome");
+assert(campaignCandidate.nodes[0].time === "2027.1.1" && campaignCandidate.nodes[3].time === "2027.6.30", "Campaign period must bookend the board");
+assert(campaignCandidate.nodes[1].time === "见面礼" && campaignCandidate.nodes[1].subject.state === "2027年以前开户", "Module name and condition must fill the process card");
+assert(campaignCandidate.nodes[1].subject.name === "全司2027年以前开户、风险等级C3及以上、个人正常户", "Campaign audience must fill subject name");
+assert(campaignCandidate.strategyActions.length === 2 && campaignCandidate.strategyActions[0].hook === "新客礼包", "Module benefits must become strategy action hooks");
+assert(campaignDraft.registrationMetadataCandidate.effectiveFrom === "2027-01-01", "Campaign start must normalize into effectiveFrom");
+assert(campaignDraft.registrationMetadataCandidate.coreHook === "新客礼包", "First module benefit must become coreHook");
+assert(campaignDraft.provenance.some(item => item.pointer === "/nodes/1/time" && item.status === "supported"), "Module card must cite table evidence");
+assert(campaignDraft.provenance.some(item => item.pointer === "/nodes/1/executor" && item.status === "missing"), "Unevidenced executor must stay a visible gap");
+
 // export-draft: review files for the editor URL loop. The exported bytes are
 // the contract; hashes must describe them, and replay must not drift.
 const exportDir = path.join(agentStoreDir, "manual-export");
@@ -950,7 +981,9 @@ const resolvedFields = [
   {target: "metadata", pointer: "/effectiveFrom", value: "2026-08-30"},
 ];
 const resolveEnvelope = executeCommand({command: "resolve-draft", requestId: "req-test-resolve", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, resolvedFields}, store: agentStore});
-assert(resolveEnvelope.status === "ok" && resolveEnvelope.data.draft.provenance.every(item => item.status === "supported"), `Human resolution failed: ${JSON.stringify(resolveEnvelope.error ?? null)}`);
+assert(resolveEnvelope.status === "ok", `Human resolution failed: ${JSON.stringify(resolveEnvelope.error ?? null)}`);
+assert(!resolveEnvelope.data.draft.provenance.some(item => item.target === "metadata" && ["/submitDate", "/effectiveFrom"].includes(item.pointer)), "Resolved metadata gaps must leave provenance");
+assert(resolveEnvelope.data.draft.provenance.some(item => item.status === "missing" && item.pointer.endsWith("/subjectBehavior/action")), "Unevidenced design leaves must stay visible as missing");
 const approvalEnvelope = executeCommand({command: "request-approval", requestId: "req-test-approval", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, approver: "Terry"}, store: agentStore});
 assert(approvalEnvelope.status === "ok" && approvalEnvelope.data.approvalToken.startsWith("at-"), `Approval failed: ${JSON.stringify(approvalEnvelope.error ?? null)}`);
 const badToken = executeCommand({command: "confirm-draft", requestId: "req-test-confirm-bad", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, approvalToken: "at-bad", confirmedBy: "Terry"}, store: agentStore});
@@ -982,8 +1015,7 @@ for (const id of [
   "columnList", "addColumnBtn", "trackModeBtn", "trackList", "addTrackBtn",
   "readinessSummary", "jsonCodePane", "metadataCodePane", "mermaidCodePane",
   "paradigmStatus", "registrationDrawer", "registrationDrawerContent", "openRegistrationDrawerBtn",
-  "openAgentDrawerBtn", "agentDrawer", "agentLoadDraftBtn", "agentLoadCorpusBtn",
-  "agentImportCandidateBtn", "agentProvenanceList", "agentQuestionList", "agentEvidenceView",
+  "openExportDrawerBtn", "openRegistrationDrawerBtn",
 ]) {
   assert(indexHtml.includes(`id="${id}"`), `Missing interaction element: ${id}`);
 }
