@@ -1,3 +1,10 @@
+# Version 1.13.1 — 2026-11-13
+
+Release tag: `v1.13.1`
+
+- Fix offline stub draft generation for materials without a parsable flow table: the two placeholder cards stay, but provenance now marks each `待确认` leaf (`/nodes/0/time`, `/edges/0/label`, …) as missing instead of the array-level `/nodes` / `/edges` pointers that violated the missing/待确认 contract.
+- Add a prose-only regression test so table-less materials keep producing valid, editor-ready drafts.
+
 # Version 1.13.0 — 2026-11-12
 
 Release tag: `v1.13.0`

@@ -70,7 +70,7 @@ for (const relativePath of required) {
 
 const packageJson = readJson("package.json");
 assert(packageJson.name === "strategy-flow-input", "Unexpected package name");
-assert(packageJson.version === "1.13.0", "Package version must be 1.13.0");
+assert(packageJson.version === "1.13.1", "Package version must be 1.13.1");
 assert(packageJson.files.includes("contracts"), "Package must include authority contracts");
 assert(packageJson.bin?.["strategy-flow-input"] === "./bin/strategy-flow-input.js", "Missing CLI bin entry");
 
@@ -868,6 +868,19 @@ assert(designer.parseAgentDraft(draftWith03Candidate).ok, "Draft parser must acc
 const {validateDraft} = require(path.join(root, "agent/validate"));
 assert(validateDraft(draftWith03Candidate, parsedCorpus).valid, "Agent cross-file validator must accept Design 0.3 candidates");
 assert(designer.parseAgentDraft({...generatedDraft, schemaVersion: "strategy-agent-strategy-draft/0.2"}).ok === false, "Draft parser must reject unknown versions");
+
+// Regression: prose-only materials contain no flow table. The stub must still
+// return a valid draft whose placeholder cards carry leaf-level missing marks;
+// an array pointer can never satisfy the missing/待确认 contract.
+const proseOnlyFiles = [{fileName: "brief.md", mimeType: "text/markdown", contentBase64: Buffer.from("# 存量客户激活方案\n面向存量客户的资产提升活动，负责人：王五。").toString("base64")}];
+const proseParse = executeCommand({command: "parse-sources", requestId: "req-test-prose-parse", input: {files: proseOnlyFiles}, store: agentStore});
+assert(proseParse.status === "ok", "Prose-only parse must succeed");
+const proseDraftEnvelope = executeCommand({command: "generate-draft", requestId: "req-test-prose-draft", input: {caseId: proseParse.data.caseId}, store: agentStore});
+assert(proseDraftEnvelope.status === "ok", `Prose-only draft must generate: ${JSON.stringify(proseDraftEnvelope.error ?? null)}`);
+assert(proseDraftEnvelope.data.draft.candidate.nodes.length === 2, "Prose-only draft must keep the two-card scaffold");
+assert(proseDraftEnvelope.data.draft.provenance.some(item => item.pointer === "/nodes/0/time" && item.status === "missing"), "Scaffold placeholders must carry leaf-level missing provenance");
+assert(!proseDraftEnvelope.data.draft.provenance.some(item => item.pointer === "/nodes" || item.pointer === "/edges"), "Array-level pointers must not claim missing");
+assert(proseDraftEnvelope.data.draft.openQuestions.some(item => item.pointer === "/nodes"), "Missing flow table must surface an open question");
 
 // export-draft: review files for the editor URL loop. The exported bytes are
 // the contract; hashes must describe them, and replay must not drift.

@@ -173,8 +173,19 @@ function generateDraft({corpus, corpusFingerprint, taxonomy, draftId, caseId, re
     mark("design", "/nodes", "supported", [graph.evidenceId], 0.85);
     mark("design", "/edges", "supported", [graph.evidenceId], 0.8);
   } else {
-    mark("design", "/nodes", "missing");
-    mark("design", "/edges", "missing");
+    // The minimal scaffold keeps placeholder cards for human design, but
+    // "missing" semantics only fit scalar/empty values. Mark each pending
+    // leaf instead so a structured array can never launder real facts under a
+    // missing label.
+    for (const pointer of [
+      "/nodes/0/time", "/nodes/0/executor", "/nodes/0/subject/name", "/nodes/0/subject/state",
+      "/nodes/1/time", "/nodes/1/executor", "/nodes/1/subject/name", "/nodes/1/subject/state",
+      "/edges/0/actorBehavior/time", "/edges/0/actorBehavior/action",
+      "/edges/0/subjectBehavior/time", "/edges/0/subjectBehavior/action",
+      "/edges/0/label",
+    ]) {
+      mark("design", pointer, "missing");
+    }
     question("design", "/nodes", "材料中未找到可解析的流程表（需包含时间/阶段、执行人/负责人、状态列），流程需人工设计。");
   }
 
