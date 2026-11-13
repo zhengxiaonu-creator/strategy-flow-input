@@ -1,3 +1,10 @@
+# Version 1.15.0 — 2026-11-13
+
+Release tag: `v1.15.0`
+
+- Extract touch-plan sheets (节点 × 发送条件 × 话术主题/文案) into a filled timeline board: each row becomes a time-staged card plus a strategy action carrying verbatim copy, goal, theme, judge, and link flag.
+- Keep unevidenced fields (executor, audience name, touch taxonomy) visible as missing provenance instead of fabricating them.
+
 # Version 1.14.0 — 2026-11-13
 
 Release tag: `v1.14.0`

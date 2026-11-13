@@ -82,6 +82,69 @@ function campaignFacts(corpus) {
   };
 }
 
+// Touch-plan sheets (节点 × 发送条件 × 话术/文案) are messaging strategies:
+// each row is both a timeline card and a strategy action with real copy.
+function touchPlanTable(corpus) {
+  return corpus.fragments.find(fragment =>
+    ["table", "sheet"].includes(fragment.fragmentType)
+    && fragment.table?.columns?.some(column => /节点|阶段/.test(column))
+    && fragment.table.columns.some(column => /发送条件|触发条件/.test(column))
+    && fragment.table.columns.some(column => /话术|文案|内容/.test(column))
+    && fragment.table.rows?.length
+  ) ?? null;
+}
+
+function buildTouchPlanGraph(table, evidenceId) {
+  const rows = table.rows.filter(row => columnText(table, row, /节点|阶段/));
+  const nodes = [];
+  const edges = [];
+  const strategyActions = [];
+  rows.forEach((row, index) => {
+    const stage = columnText(table, row, /节点|阶段/);
+    const condition = columnText(table, row, /发送条件|触发条件/);
+    const theme = columnText(table, row, /话术主题|话术|主题/);
+    const goal = columnText(table, row, /核心目标|目标/);
+    const copy = columnText(table, row, /文案|话术内容|内容/);
+    const linkFlag = columnText(table, row, /是否带链接|带链接/);
+    const localId = `n${index}`;
+    nodes.push({
+      localId,
+      nodeType: index === 0 ? "entry" : index === rows.length - 1 ? "outcome" : "process",
+      time: stage,
+      executor: PENDING,
+      columnId: "c1",
+      sortOrder: (index + 1) * 10,
+      subject: {type: "customer", name: PENDING, state: condition || PENDING},
+      layout: {x: 80 + index * 360, y: 160},
+    });
+    if (index > 0) {
+      edges.push({
+        localId: `e${index - 1}`,
+        from: `n${index - 1}`,
+        to: localId,
+        edgeType: "state_transition",
+        actorBehavior: {time: stage, action: PENDING, status: "executed"},
+        subjectBehavior: {time: stage, action: PENDING, status: "happened"},
+        confirmed: false,
+        mutexGroup: `g${index}`,
+        overwriteSource: false,
+        label: PENDING,
+      });
+    }
+    strategyActions.push({
+      localId: `sa${index}`,
+      nodeId: localId,
+      outgoingEdgeId: index < rows.length - 1 ? `e${index}` : "",
+      ...(condition ? {judge: condition} : {}),
+      ...(theme ? {theme} : {}),
+      ...(goal ? {goal} : {}),
+      ...(copy ? {copy} : {}),
+      ...(/^是/.test(linkFlag) ? {hasLink: true} : /^否/.test(linkFlag) ? {hasLink: false} : {}),
+    });
+  });
+  return {kind: "touch-plan", columns: [{localId: "c1", sortOrder: 10}], nodes, edges, strategyActions, processActions: [], evidenceId};
+}
+
 function buildCampaignGraph({facts, audience}) {
   const {moduleTable, periodStart, periodEnd} = facts;
   const table = moduleTable.table;
@@ -299,11 +362,13 @@ function generateDraft({corpus, corpusFingerprint, taxonomy, draftId, caseId, re
   const freeTextTag = heading ? [{fieldCode: "strategySubtype", value: heading.text}] : [];
 
   const table = flowTable(corpus);
+  const touchPlan = touchPlanTable(corpus);
   const audience = facts.audienceFragment?.text?.trim() ?? PENDING;
   const graph = table
     ? buildGraphFromTable(table.table, table.evidenceId)
-    : (facts.moduleTable ? buildCampaignGraph({facts, audience}) : buildMinimalGraph());
-  if (graph.kind === "campaign") {
+    : (touchPlan ? buildTouchPlanGraph(touchPlan.table, touchPlan.evidenceId) : null)
+    ?? (facts.moduleTable ? buildCampaignGraph({facts, audience}) : buildMinimalGraph());
+  if (graph.kind === "campaign" || graph.kind === "touch-plan") {
     mark("design", "/nodes", "supported", [graph.evidenceId], 0.85);
     mark("design", "/edges", "supported", [graph.evidenceId], 0.8);
     mark("design", "/strategyActions", "supported", [graph.evidenceId], 0.8);
@@ -317,6 +382,16 @@ function generateDraft({corpus, corpusFingerprint, taxonomy, draftId, caseId, re
     (graph.strategyActions ?? []).forEach((action, index) => {
       if (action.judge) mark("design", `/strategyActions/${index}/judge`, "supported", [graph.evidenceId], 0.8);
       if (action.hook) mark("design", `/strategyActions/${index}/hook`, "supported", [graph.evidenceId], 0.8);
+      if (action.theme) mark("design", `/strategyActions/${index}/theme`, "supported", [graph.evidenceId], 0.8);
+      if (action.goal) mark("design", `/strategyActions/${index}/goal`, "supported", [graph.evidenceId], 0.8);
+      if (action.copy) mark("design", `/strategyActions/${index}/copy`, "supported", [graph.evidenceId], 0.8);
+      if (typeof action.hasLink === "boolean") mark("design", `/strategyActions/${index}/hasLink`, "supported", [graph.evidenceId], 0.8);
+    });
+    graph.nodes.forEach((node, index) => {
+      if (graph.kind === "touch-plan" || index > 0 && index < graph.nodes.length - 1) {
+        if (node.time !== PENDING) mark("design", `/nodes/${index}/time`, "supported", [graph.evidenceId], 0.85);
+        if (node.subject.state !== PENDING) mark("design", `/nodes/${index}/subject/state`, "supported", [graph.evidenceId], 0.8);
+      }
     });
   } else if (graph.evidenceId) {
     mark("design", "/nodes", "supported", [graph.evidenceId], 0.85);

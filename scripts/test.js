@@ -70,7 +70,7 @@ for (const relativePath of required) {
 
 const packageJson = readJson("package.json");
 assert(packageJson.name === "strategy-flow-input", "Unexpected package name");
-assert(packageJson.version === "1.14.0", "Package version must be 1.14.0");
+assert(packageJson.version === "1.15.0", "Package version must be 1.15.0");
 assert(packageJson.files.includes("contracts"), "Package must include authority contracts");
 assert(packageJson.bin?.["strategy-flow-input"] === "./bin/strategy-flow-input.js", "Missing CLI bin entry");
 
@@ -912,6 +912,29 @@ assert(campaignDraft.registrationMetadataCandidate.effectiveFrom === "2027-01-01
 assert(campaignDraft.registrationMetadataCandidate.coreHook === "新客礼包", "First module benefit must become coreHook");
 assert(campaignDraft.provenance.some(item => item.pointer === "/nodes/1/time" && item.status === "supported"), "Module card must cite table evidence");
 assert(campaignDraft.provenance.some(item => item.pointer === "/nodes/1/executor" && item.status === "missing"), "Unevidenced executor must stay a visible gap");
+
+// Touch-plan sheets (节点×发送条件×话术) must become a timeline board with
+// real copy attached as strategy actions.
+const touchPlanXlsx = buildXlsx({sheets: [{
+  name: "企微新客服务策略",
+  columns: ["节点", "发送条件", "话术主题", "核心目标", "文案", "是否带链接"],
+  rows: [
+    ["T+1", "未入金", "开户欢迎", "礼包领取", "恭喜开户，礼包可领", "否"],
+    ["T+5", "未入金", "APP操作引导", "推动首笔入金", "看看新人指南", "是（指南）"],
+    ["T+20", "未入金", "日常陪伴", "工具转化", "工具使用技巧", "否"],
+  ],
+}]});
+const touchParse = executeCommand({command: "parse-sources", requestId: "req-test-touch-parse", input: {files: [{fileName: "touch.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", contentBase64: touchPlanXlsx.toString("base64")}]}, store: agentStore});
+const touchDraftEnvelope = executeCommand({command: "generate-draft", requestId: "req-test-touch-draft", input: {caseId: touchParse.data.caseId}, store: agentStore});
+assert(touchDraftEnvelope.status === "ok", `Touch-plan draft must generate: ${JSON.stringify(touchDraftEnvelope.error ?? null)}`);
+const touchCandidate = touchDraftEnvelope.data.draft.candidate;
+assert(touchCandidate.nodes.length === 3 && touchCandidate.edges.length === 2, "Touch plan must chain one card per row");
+assert(touchCandidate.nodes.map(node => node.time).join(",") === "T+1,T+5,T+20", "Touch plan stages must become node times");
+assert(touchCandidate.nodes.every(node => node.subject.state === "未入金"), "Send conditions must become subject states");
+assert(touchCandidate.strategyActions.length === 3, "Every touch row must carry a strategy action");
+assert(touchCandidate.strategyActions[0].copy === "恭喜开户，礼包可领", "Message copy must stay verbatim");
+assert(touchCandidate.strategyActions[1].hasLink === true && touchCandidate.strategyActions[0].hasLink === false, "Link flags must map to hasLink");
+assert(touchDraftEnvelope.data.draft.provenance.some(item => item.pointer === "/strategyActions/0/copy" && item.status === "supported"), "Copy must cite sheet evidence");
 
 // export-draft: review files for the editor URL loop. The exported bytes are
 // the contract; hashes must describe them, and replay must not drift.
