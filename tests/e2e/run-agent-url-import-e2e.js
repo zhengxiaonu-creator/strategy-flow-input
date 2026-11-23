@@ -22,9 +22,9 @@ const {buildDocx, buildXlsx, buildPptx} = require(path.join(root, "tests/fixture
   const store = new Store(path.join(workDir, "store"));
   const files = [
     {fileName: "brief.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", contentBase64: buildDocx({paragraphs: [
-      {text: "通用客群激活策略", style: "Heading1"},
-      {text: "面向存量通用客群，资产区间不限资产，风险等级不设分风险等级；通过 APP触达 的 站内信 在启动日触达，以通用权益引导完成关键行为。"},
-      {text: "业务场景为用户激活，策略类型为长尾客户运营策略。负责人：张三；提交人：李四；团队：数字金融总部客群经营与服务团队。"},
+      {text: "新开客群入金活动策略包", style: "Heading1"},
+      {text: "面向存量新开客群，资产区间不限资产，风险等级不设分风险等级；通过 APP触达 的 站内信 在启动日触达，以通用权益引导完成关键行为。"},
+      {text: "业务大类为入金激活场景，策略子类为入金活动策略包。负责人：张三；提交人：李四；团队：数字金融总部客群经营与服务团队。"},
     ]}).toString("base64")},
     {fileName: "flow.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", contentBase64: buildXlsx({sheets: [{
       name: "流程节点",
@@ -75,12 +75,17 @@ const {buildDocx, buildXlsx, buildPptx} = require(path.join(root, "tests/fixture
     const page = await browser.newPage({viewport: {width: 1480, height: 1000}});
     page.on("pageerror", error => issues.push(`pageerror: ${error.message}`));
     page.on("console", message => {
-      if (message.type() === "error") issues.push(`console: ${message.text()}`);
+      const location = message.location()?.url ?? "";
+      // Chrome opportunistically requests /favicon.ico; a missing decorative
+      // icon is not an application regression.
+      if (message.type() === "error" && !(location.endsWith("/favicon.ico") && message.text().includes("404"))) {
+        issues.push(`console: ${message.text()} ${location}`.trim());
+      }
     });
     await page.goto(`${baseUrl}/?agentDraft=${encodeURIComponent(draftUrlPath)}&agentCorpus=${encodeURIComponent(corpusUrlPath)}`);
     await page.waitForFunction(() => {
       const value = JSON.parse(document.getElementById("jsonOutput").value);
-      return value.strategy?.strategyName === "通用客群激活策略" && value.nodes?.length === 2;
+      return value.strategy?.strategyName === "新开客群入金活动策略包" && value.nodes?.length === 2;
     });
     assert.equal(await page.locator(".node-card").count(), 2, "URL import must render the draft cards on the canvas");
     assert.equal(await page.evaluate(() => document.getElementById("openAgentDrawerBtn") === null), true, "The removed Agent drawer must not come back");
@@ -90,7 +95,8 @@ const {buildDocx, buildXlsx, buildPptx} = require(path.join(root, "tests/fixture
     assert.equal("registrationCaseId" in imported.strategy, false);
     assert.equal("provenance" in imported, false);
     assert.equal(imported.nodes.length, 2);
-    assert.equal(imported.taxonomy.tagSelections.some(selection => selection.fieldCode === "strategyType" && selection.values[0].code === "tail_customer_operation"), true);
+    assert.equal(imported.taxonomy.schemaVersion, "strategy-taxonomy/2026-10");
+    assert.equal(imported.taxonomy.tagSelections.some(selection => selection.fieldCode === "strategyType" && selection.values[0].code === "new_customer_deposit"), true);
     const exportGate = await page.evaluate(() => {
       const design = JSON.parse(document.getElementById("jsonOutput").value);
       const metadata = JSON.parse(document.getElementById("metadataOutput").value);

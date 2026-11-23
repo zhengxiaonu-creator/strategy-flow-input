@@ -6,14 +6,14 @@
   "createdAt": "2026-08-30T09:05:00+08:00",
   "evidenceCorpus": {
     "corpusId": "ec-20260830-001",
-    "sha256": "b2006e77ad6e73147784c0d4a78e0d1048b716d9ff029a6e115fa80ddd032030",
+    "sha256": "44cf877a767456d48f60ea0c7354f350d26578c973e6a8ddec2155ffdf30b0f5",
     "parserVersion": "office-parser@0.1.0"
   },
-  "taxonomyVersion": "strategy-taxonomy/2026-09",
+  "taxonomyVersion": "strategy-taxonomy/2026-10",
   "candidate": {
     "schemaVersion": "strategy-flow-input/0.8",
     "strategy": {
-      "strategyName": "通用客群激活策略",
+      "strategyName": "新开客群入金激活场景策略",
       "paradigm": "customer",
       "owner": "张三",
       "submitter": "李四",
@@ -21,7 +21,7 @@
       "versionStatus": "draft"
     },
     "taxonomy": {
-      "schemaVersion": "strategy-taxonomy/2026-09",
+      "schemaVersion": "strategy-taxonomy/2026-10",
       "tagSelections": [
         {
           "fieldCode": "lifecycle",
@@ -37,7 +37,7 @@
           "values": [
             {
               "code": "generic",
-              "label": "通用客群"
+              "label": "新开客群"
             }
           ]
         },
@@ -64,8 +64,8 @@
           "fieldCode": "businessScene",
           "values": [
             {
-              "code": "user_activation",
-              "label": "用户激活"
+              "code": "new_customer_service",
+              "label": "入金激活场景"
             }
           ]
         },
@@ -73,9 +73,9 @@
           "fieldCode": "strategyType",
           "values": [
             {
-              "code": "tail_customer_operation",
-              "parentCode": "user_activation",
-              "label": "长尾客户运营策略"
+              "code": "new_customer_deposit",
+              "parentCode": "new_customer_service",
+              "label": "入金活动策略包"
             }
           ]
         },
@@ -102,7 +102,7 @@
       "freeTextTags": [
         {
           "fieldCode": "strategySubtype",
-          "value": "通用客群激活策略"
+          "value": "新开客群入金激活场景策略"
         }
       ],
       "customTagProposals": []

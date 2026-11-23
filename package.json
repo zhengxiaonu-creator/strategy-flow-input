@@ -37,7 +37,8 @@
     "scripts/test.js",
     "tests/fixtures",
     "styles.css",
-    "VERSION.md"
+    "VERSION.md",
+    "CHANGELOG.md"
   ],
   "keywords": [
     "strategy",

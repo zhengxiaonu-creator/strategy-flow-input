@@ -73,7 +73,7 @@ Design 0.8 用 `nodes[].nodeType = "classification"` 表达“对象分类”卡
 ### 6. Taxonomy
 
 - `code` 是唯一持久化稳定值；展示可用 label。
-- 多选、单选和父子关系以 `strategy-taxonomy/2026-09` 为准，不要凭材料文案自造 code。
+- 多选、单选和父子关系以 `strategy-taxonomy/2026-10` 为准，不要凭材料文案自造 code；历史 `2026-09` 材料不得静默映射，需提示业务重新选择有效标签。
 - 新业务场景、策略类型、触达场景或触达方式只能走 `customTagProposals`，包含 `proposalId + label + reason + parentRef`；未审批不得伪装成既有 code。
 - 自由文本策略子类放 `strategySubtype`，不要塞进结构化标签。
 

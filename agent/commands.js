@@ -126,7 +126,7 @@ function applyResolvedFields(draft, resolvedFields, audit) {
 
 function executeCommand({command, requestId, input = {}, store, now = new Date(), designer, taxonomy}) {
   const designerModule = designer ?? require("../app.js");
-  const taxonomyContract = taxonomy ?? require("../contracts/strategy-taxonomy-2026-09.json");
+  const taxonomyContract = taxonomy ?? require("../contracts/strategy-taxonomy-2026-10.json");
   if (!COMMANDS.includes(command)) return fail(command, requestId ?? "req-unknown", "E_COMMAND_UNKNOWN", `未知命令：${command}`);
   if (!/^req-[A-Za-z0-9][A-Za-z0-9_-]*$/.test(requestId ?? "")) {
     return fail(command, requestId ?? "req-unknown", "E_REQUEST_ID_INVALID", "requestId 必须形如 req-<slug>。");

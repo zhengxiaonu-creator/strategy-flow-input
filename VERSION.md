@@ -25,12 +25,33 @@ Release tag: `v1.13.1`
 
 Release tag: `v1.13.0`
 
-> v1.11.0 / v1.12.0 are published tags on the unmerged `codex/taxonomy-2026-10` lineage; this release continues the `main` lineage and skips those numbers.
+> v1.11.0 / v1.12.0 were published on the parallel taxonomy lineage before it was merged back into `main`.
 
 - Add the `export-draft` strategy-agent command to write deterministic draft + corpus review files for the editor, with `E_EXPORT_DIR_INVALID`, request-id idempotency, hashes, and audit records.
 - Serve the closed review loop in the editor: `?agentDraft=&agentCorpus=` URL parameters atomically hydrate the Agent drawer and auto-apply the candidate to the canvas, while fetch or contract failures leave the current document untouched.
 - Rewrite the agent skill around the materials → draft JSON → local editor → human-adjudicated dual-JSON loop; token approval stays an optional audit path.
 - Report the designer server version from `package.json` instead of a stale hardcoded string.
+
+# Version 1.12.0 — 2026-10-19
+
+Release tag: `v1.12.0` (pending PR acceptance)
+
+- Update the `strategy-taxonomy/2026-10` labels and canonical ordering for the latest strategy-board taxonomy.
+- Add `business_permission_open / 业务权限开通策略包` and disable the two asset-threshold permission packages without automatic migration.
+- Rename stable strategy-board labels while preserving codes and continuity.
+- Keep `strategy-taxonomy/2026-09` read-only and unchanged.
+- Add `CHANGELOG.md` and expand schema, validation, ordering, disabled-code, and round-trip coverage.
+
+# Version 1.11.0 — 2026-10-17
+
+Release tag: `v1.11.0`
+
+- Add the `strategy-taxonomy/2026-10` dictionary while retaining read-only `strategy-taxonomy/2026-09` compatibility.
+- Rename stable codes by label only: `generic` to `新开客群`, `new_customer_service` to `入金激活`, `new_customer_deposit` to `入金策略`, and `wealth_management_product_sales` to `产品配置策略`.
+- Disable obsolete business scenes and strategy types in the dictionary, hide them from editor choices, and block their import/export with `TAG_CODE_INACTIVE`.
+- Validate supplied labels against the dictionary version and block stale labels with `TAG_LABEL_MISMATCH`.
+- Keep historical 2026-09 taxonomy data on its original version and labels; editor selection is the explicit migration trigger.
+- Update current 0.8 and Agent examples, UI loading, protocol documentation, and round-trip coverage.
 
 # Version 1.10.0 — 2026-10-06
 

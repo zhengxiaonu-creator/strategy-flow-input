@@ -9,7 +9,7 @@
     "versionStatus": "draft"
   },
   "taxonomy": {
-    "schemaVersion": "strategy-taxonomy/2026-09",
+    "schemaVersion": "strategy-taxonomy/2026-10",
     "tagSelections": [
       {
         "fieldCode": "lifecycle",
@@ -25,7 +25,7 @@
         "values": [
           {
             "code": "generic",
-            "label": "通用客群"
+            "label": "新开客群"
           }
         ]
       },
@@ -52,8 +52,8 @@
         "fieldCode": "businessScene",
         "values": [
           {
-            "code": "user_activation",
-            "label": "用户激活"
+            "code": "new_customer_service",
+            "label": "入金激活场景"
           }
         ]
       },
@@ -61,9 +61,9 @@
         "fieldCode": "strategyType",
         "values": [
           {
-            "code": "tail_customer_operation",
-            "parentCode": "user_activation",
-            "label": "长尾客户运营策略"
+            "code": "new_customer_deposit",
+            "parentCode": "new_customer_service",
+            "label": "入金活动策略包"
           }
         ]
       },

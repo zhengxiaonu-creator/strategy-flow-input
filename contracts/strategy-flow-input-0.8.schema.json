@@ -152,7 +152,10 @@
       ],
       "properties": {
         "schemaVersion": {
-          "const": "strategy-taxonomy/2026-09"
+          "enum": [
+            "strategy-taxonomy/2026-09",
+            "strategy-taxonomy/2026-10"
+          ]
         },
         "tagSelections": {
           "type": "array",
