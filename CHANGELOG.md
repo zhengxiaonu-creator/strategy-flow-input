@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- 导入菜单新增「追加 Design」：上传 Design JSON 时合并进当前画布，不再替换上一个 design，支持多 design 组合编排。
+  - `localId` 冲突自动重命名并同步重映射连线、动作引用；改名清单在追加结果提示中给出数量。
+  - 策略字段（名称、范式、Track 模式、标签字典版本等）不一致时保留当前草稿值，并以 `MERGE_STRATEGY_FIELD_CONFLICT` 警告提示；空草稿则整体采用 incoming 的文档级设置。
+  - taxonomy 标签 code 属业务输入，冲突按既有 `TAG_CODE_DUPLICATE` 阻断导出，不做静默合并。
+  - 追加卡片整体右移避让现有画布内容；布局字段仅影响呈现，不参与业务语义。
+  - 追加结果仍是单一 `strategy-flow-input/0.8` 文档，导出 JSON 为事实源，round-trip 不变。
+
 ## 1.12.0 — 2026-10-19
 
 Updated `strategy-taxonomy/2026-10` for the strategy board's latest label system. `strategy-taxonomy/2026-09` remains read-only and unchanged.

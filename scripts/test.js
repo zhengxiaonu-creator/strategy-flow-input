@@ -214,6 +214,66 @@ assert(canonical.taxonomy.selections.customerClass[0].label === "通用客群", 
 assert(exported.taxonomy.schemaVersion === "strategy-taxonomy/2026-09", "Historical taxonomy export must stay on 2026-09 until explicitly edited");
 assert(isDeepStrictEqual(exported.taxonomy, externalDesign.taxonomy), "Historical 2026-09 taxonomy structure and labels must round-trip unchanged");
 
+// Append-import composes a second design into the current draft without
+// replacing it. Contract: UI-reference localIds may be renamed with reference
+// remapping; business input conflicts stay visible through validation.
+const appendBase = designer.normalizeDocument(readJson("examples/contracts/strategy-flow-input-0.8-no-track.json"));
+const appendIncoming = readJson("examples/contracts/strategy-flow-input-0.8-track-enabled.json");
+const appendMerge = designer.appendDocuments(appendBase, appendIncoming);
+const appendMerged = appendMerge.document;
+assert(appendMerged.nodes.length === appendBase.nodes.length + appendIncoming.nodes.length, "Append must keep every existing and incoming node");
+assert(appendMerged.edges.length === appendBase.edges.length + appendIncoming.edges.length, "Append must keep every existing and incoming edge");
+assert(appendMerge.renames.length > 0, "Overlapping example ids must be renamed on append");
+const appendNodeIds = appendMerged.nodes.map(node => node.localId);
+assert(new Set(appendNodeIds).size === appendNodeIds.length, "Append must resolve node id collisions");
+const appendNodeSet = new Set(appendNodeIds);
+for (const edge of appendMerged.edges) {
+  assert(appendNodeSet.has(edge.from) && appendNodeSet.has(edge.to), "Append must remap edge endpoints after id renames");
+}
+for (const action of [...appendMerged.strategyActions, ...appendMerged.processActions]) {
+  assert(appendNodeSet.has(action.nodeId), "Append must remap action node references after id renames");
+}
+assert(appendBase.nodes.every(node => appendMerged.nodes.some(item => item.localId === node.localId)), "Append must not rename existing node ids");
+assert(appendMerged.edges.every(edge => appendBase.edges.some(item => item.localId === edge.localId) || appendNodeSet.has(edge.from)), "Renamed incoming edges must point at merged nodes");
+const appendReview = designer.validateDocument(appendMerged);
+assert(appendReview.warnings.some(item => item.code === "MERGE_STRATEGY_FIELD_CONFLICT"), "Strategy field conflicts must surface as merge warnings");
+assert(Math.max(...appendMerged.nodes.map(node => node.layout.x)) > Math.max(...appendBase.nodes.map(node => node.layout.x)), "Append must shift incoming cards right of the current canvas");
+const appendExport = designer.toExportDocument(appendMerged);
+const appendRoundTrip = designer.normalizeDocument(appendExport);
+const appendReference = designer.normalizeDocument(appendMerged);
+for (const key of ["strategy", "columns", "edges", "strategyActions", "processActions"]) {
+  assert(JSON.stringify(appendRoundTrip[key]) === JSON.stringify(appendReference[key]), `Append round-trip changed ${key}`);
+}
+const stripTrackId = node => {
+  const {trackId, ...rest} = node;
+  return rest;
+};
+assert(JSON.stringify(appendRoundTrip.nodes.map(stripTrackId)) === JSON.stringify(appendReference.nodes.map(stripTrackId)), "Append round-trip changed nodes");
+
+const freshAppend = designer.appendDocuments(designer.defaultDocument(), appendIncoming);
+assert(freshAppend.warnings.length === 0, "Appending into an empty draft must not report conflicts");
+assert(freshAppend.document.strategy.strategyName === appendIncoming.strategy.strategyName, "Empty draft must adopt incoming strategy fields");
+
+// Taxonomy codes are business input: collisions must block export, never be
+// merged away silently.
+const taxonomyAppendSource = {
+  ...appendIncoming,
+  taxonomy: {
+    schemaVersion: "strategy-taxonomy/2026-10",
+    selections: {lifecycle: [{code: "existing"}], customerClass: [{code: "generic"}]},
+  },
+};
+const taxonomyMerge = designer.appendDocuments(designer.normalizeDocument({
+  ...appendBase,
+  taxonomy: {
+    schemaVersion: "strategy-taxonomy/2026-10",
+    selections: {lifecycle: [{code: "existing"}]},
+  },
+}), taxonomyAppendSource);
+const taxonomyReview = designer.validateDocument(taxonomyMerge.document);
+assert(taxonomyReview.errors.some(item => item.code === "TAG_CODE_DUPLICATE" && item.path.includes("lifecycle")), "Duplicate taxonomy codes must block export after append");
+assert(taxonomyMerge.document.taxonomy.selections.customerClass.length === 1, "Incoming taxonomy codes must be appended, not dropped");
+
 const taxonomySchema1010 = readJson("contracts/strategy-taxonomy-2026-10.schema.json");
 const taxonomy1010 = readJson("contracts/strategy-taxonomy-2026-10.json");
 assert(isDeepStrictEqual(taxonomySchema1010, readJson("schema/strategy-taxonomy-2026-10.schema.json")), "Taxonomy schema copies must stay identical");

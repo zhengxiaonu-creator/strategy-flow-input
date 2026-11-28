@@ -25,6 +25,7 @@
             <button class="btn" id="importMenuBtn" type="button" aria-haspopup="true" aria-expanded="false">导入</button>
             <div class="more-menu import-menu" id="importMenu" hidden>
               <button class="btn" id="importBtn" type="button" title="导入 strategy-flow-input Design JSON">导入 Design</button>
+              <button class="btn" id="appendBtn" type="button" title="追加 Design JSON 到当前画布，保留已有内容">追加 Design</button>
               <button class="btn" id="importMetadataBtn" type="button" title="导入 Metadata Companion JSON">导入元数据</button>
             </div>
           </div>
@@ -60,6 +61,7 @@
       </div>
       <span class="save-status" id="saveStatus" role="status">自动保存已开启</span>
       <input id="importFile" type="file" accept=".json,application/json">
+      <input id="appendFile" type="file" accept=".json,application/json">
       <input id="importMetadataFile" type="file" accept=".json,application/json">
     </div>
   </header>
