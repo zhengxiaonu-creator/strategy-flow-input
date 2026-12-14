@@ -1,6 +1,6 @@
 # EBSCN Strategy Flow Designer
 
-全项目通用的策略编排设计器，用于把“责任人 + 对象状态 + 双行为条件”画成可校验的 `strategy-flow-input/0.8` JSON，并导出 Mermaid 沟通图。0.7 为流程卡片增加显式看板列和列内排序；0.8 增加可选业务主线 Track；taxonomy 仍由独立契约承载，并配套导出 `strategy-flow-registration-metadata/2.0`。页面内置示例只演示结构，不承载额外业务口径。
+全项目通用的策略编排设计器，用于把“责任人 + 对象状态 + 双行为条件”画成可校验的 `strategy-flow-input/0.9` JSON，并导出 Mermaid 沟通图。0.7 为流程卡片增加显式看板列和列内排序；0.8 增加可选业务主线 Track；0.9 为客户触达内容增加可选的 `action`（动作）与 `materials`（素材），都是自由文本；taxonomy 仍由独立契约承载，并配套导出 `strategy-flow-registration-metadata/2.0`。页面内置示例只演示结构，不承载额外业务口径。
 
 视觉层采用 Fluent Light：Acrylic 命令栏和流程卡片、Mica 侧栏、轻量光照画布、统一焦点环与动效曲线。业务交互色使用 Fluent Blue，EBSCN 红色仅保留品牌标识。
 
@@ -99,7 +99,7 @@ index.html
 - 策略标签按“客群识别 / 业务场景与策略类型 / 触达配置 / 自定义标签提案”分组。
 - 底部校验提供“提交准备度”，并按契约、基础信息、策略标签、元数据、流程图分组。
 - 校验项可点击“定位”，自动跳到对应 Tab、分组或流程对象。
-- 代码区分 Design 0.8、Metadata 2.0、Mermaid 三个子 Tab，避免三列互相挤压。
+- 代码区分 Design 0.9、Metadata 2.0、Mermaid 三个子 Tab，避免三列互相挤压。
 - “导出”打开抽屉，同时展示双文件状态、复制 / 下载入口和 Workbench CLI 模板。
 - 新增卡片和业务、卡片信息、代码和校验面板支持拖拽和键盘拉伸，布局尺寸会保存在本机。
 - 校验面板提供进度、域级事实摘要、结果筛选、JSON Path、来源文件与修复建议。
@@ -148,7 +148,7 @@ index.html
 
 ## 契约
 
-- Design Schema：`schema/strategy-flow-input.schema.json`（`strategy-flow-input/0.8`）
+- Design Schema：`schema/strategy-flow-input.schema.json`（`strategy-flow-input/0.9`）
 - Metadata Schema：`schema/strategy-flow-registration-metadata-2.0.schema.json`
 - Taxonomy Schema：`schema/strategy-taxonomy-2026-10.schema.json`
 - Taxonomy 字典：`schema/strategy-taxonomy-2026-10.json`
@@ -162,6 +162,8 @@ index.html
 - 0.7 历史示例：`examples/contracts/strategy-flow-input-0.7.json`
 - 0.8 no-track 示例：`examples/contracts/strategy-flow-input-0.8-no-track.json`
 - 0.8 track-enabled 示例：`examples/contracts/strategy-flow-input-0.8-track-enabled.json`
+- 0.9 no-track 示例：`examples/contracts/strategy-flow-input-0.9-no-track.json`
+- 0.9 track-enabled 示例：`examples/contracts/strategy-flow-input-0.9-track-enabled.json`
 - Metadata 示例：`examples/contracts/strategy-flow-registration-metadata-2.0.json`
 - 0.1 历史 Schema：`schema/strategy-flow-input-0.1.schema.json`
 - 0.2 历史 Schema：`schema/strategy-flow-input-0.2.schema.json`
@@ -169,7 +171,7 @@ index.html
 - 0.4 历史 Schema：`contracts/strategy-flow-input-0.4.schema.json`
 - 0.5 历史 Schema：`contracts/strategy-flow-input-0.5.schema.json`
 - 0.6 历史 Schema：`contracts/strategy-flow-input-0.6.schema.json`
-- 当前导出版本：`strategy-flow-input/0.8`
+- 当前导出版本：`strategy-flow-input/0.9`
 
 核心结构：
 
@@ -192,6 +194,12 @@ validation         导出时计算；导入时忽略并重算
 - 这些继承值不写入 action JSON，页面按 `nodeId` 实时派生。
 - `strategyActions[].judge` 仍是动作局部的进入条件，用于筛选触达内容，不表示流程入口。
 - 0.4 删除 `nodes[].displayName`。
+
+### 0.9 动作与素材
+
+- `strategyActions[].action`：动作名，自由文本，可选。由业务在提交表显式填写；不填不从话术主题推断，下游按缺口处理。
+- `strategyActions[].materials`：素材，自由文本列表，可选。建议写法「类型：引用」（如「链接：https://…」「券：新客大礼包」），不建类型枚举。
+- 两者都只是载体：编排器不校验取值、不维护词表。
 
 ### 0.8 业务主线 Track
 
@@ -252,7 +260,7 @@ validation         导出时计算；导入时忽略并重算
 
 ### Metadata companion
 
-`strategy-flow-input/0.8` 需要单独导出：
+`strategy-flow-input/0.9` 需要单独导出：
 
 ```text
 strategy-flow-registration-metadata/2.0
@@ -419,7 +427,7 @@ no_requirement   无行为要求
 | Code | 含义 |
 |---|---|
 | `EDGE_NOT_CONFIRMED` | 流转边尚未业务确认 |
-| `SCHEMA_MIGRATED` | 0.1 / 0.2 / 0.3 / 0.4 / 0.5 / 0.6 / 0.7 已迁移到 0.8，旧契约字段按当前规则归一 |
+| `SCHEMA_MIGRATED` | 0.1 / 0.2 / 0.3 / 0.4 / 0.5 / 0.6 / 0.7 已迁移到 0.9，旧契约字段按当前规则归一 |
 | `MIGRATION_DERIVED_FIELD_DISCARDED` | 旧动作派生字段与所属卡片不一致，0.4 以卡片值为准并丢弃动作值 |
 | `MIGRATION_DISPLAY_NAME_DISCARDED` | 0.4 删除卡片展示名，导入旧版本时丢弃非空值 |
 | `MIGRATION_TOUCH_FIELD_DISCARDED` | 旧触达自由文本无法按 taxonomy 展示名精确匹配，迁移时丢弃 |
@@ -434,10 +442,10 @@ no_requirement   无行为要求
 
 ## 导入规则
 
-1. 原生接受 `strategy-flow-input/0.8`；0.8 no-track 与 track-enabled 都是合法输入。
-2. 兼容导入 `strategy-flow-input/0.1` / `0.2` / `0.3` / `0.4` / `0.5` / `0.6` / `0.7` 并导出 `0.8`；0.1 未承载的 taxonomy 与 metadata 字段必须补齐，0.2 的 `process` 不会被自动猜成 `classification`，0.3 起的重复动作派生字段按卡片值归一，旧触达自由文本只按 taxonomy 展示名精确匹配迁移，旧节点顺序会生成 `sortOrder`，旧节点会进入默认看板列 `c1`。
+1. 原生接受 `strategy-flow-input/0.8` 与 `strategy-flow-input/0.9`；no-track 与 track-enabled 都是合法输入。0.8 导入后升为 0.9，`action` / `materials` 归成空值。
+2. 兼容导入 `strategy-flow-input/0.1` / `0.2` / `0.3` / `0.4` / `0.5` / `0.6` / `0.7` 并导出 `0.9`；0.1 未承载的 taxonomy 与 metadata 字段必须补齐，0.2 的 `process` 不会被自动猜成 `classification`，0.3 起的重复动作派生字段按卡片值归一，旧触达自由文本只按 taxonomy 展示名精确匹配迁移，旧节点顺序会生成 `sortOrder`，旧节点会进入默认看板列 `c1`。
 3. `validation` 会被忽略并重新计算。
-4. 0.8 未知字段拒绝；0.1 / 0.2 / 0.3 / 0.4 / 0.5 / 0.6 / 0.7 兼容导入仍按各自 normalizer 处理。
+4. 0.8 / 0.9 未知字段拒绝（0.8 文档带 `action` / `materials` 会被拒，这两个字段只属于 0.9）；0.1 / 0.2 / 0.3 / 0.4 / 0.5 / 0.6 / 0.7 兼容导入仍按各自 normalizer 处理。
    - 0.7 升级 0.8 可完全不启用 Track，并记录 `MIGRATION_TRACK_NOT_ENABLED` 迁移审计。
    - 只有显式 `tracks + nodeTrackIds` 全量分配才迁移为 track-enabled；缺少任一节点即失败。
 5. 注册元数据通过“导入元数据”单独加载。

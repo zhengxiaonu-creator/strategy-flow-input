@@ -11,7 +11,7 @@
   },
   "taxonomyVersion": "strategy-taxonomy/2026-10",
   "candidate": {
-    "schemaVersion": "strategy-flow-input/0.8",
+    "schemaVersion": "strategy-flow-input/0.9",
     "strategy": {
       "strategyName": "新开客群入金激活场景策略",
       "paradigm": "customer",

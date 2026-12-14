@@ -643,7 +643,7 @@ let browser;
   });
 
   const exported = await page.evaluate(() => JSON.parse(document.getElementById("jsonOutput").value));
-  assert.equal(exported.schemaVersion, "strategy-flow-input/0.8");
+  assert.equal(exported.schemaVersion, "strategy-flow-input/0.9");
   assert.equal("tracks" in exported, false);
   assert.equal(exported.nodes.every(node => !("trackId" in node)), true);
   assert.equal(exported.nodes.every(node => !("displayName" in node)), true);
@@ -765,7 +765,7 @@ let browser;
       errors: design.validation.errors,
     };
   });
-  assert.equal(classificationExport.schemaVersion, "strategy-flow-input/0.8");
+  assert.equal(classificationExport.schemaVersion, "strategy-flow-input/0.9");
   assert.equal(classificationExport.columnId, "c1");
   assert.equal(classificationExport.sortOrder, 50);
   assert.equal(classificationExport.nodeType, "classification");

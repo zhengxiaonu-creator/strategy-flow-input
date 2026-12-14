@@ -16,7 +16,8 @@ const required = [
   "contracts/strategy-flow-input-0.6.schema.json",
   "contracts/strategy-flow-input-0.7.schema.json",
   "contracts/strategy-flow-input-0.8.schema.json",
-  "contracts/strategy-flow-input-0.8.schema.json",
+  "contracts/strategy-flow-input-0.9.schema.json",
+  "contracts/strategy-flow-input-0.9.schema.json",
   "contracts/strategy-flow-registration-metadata-2.0.schema.json",
   "contracts/strategy-taxonomy-2026-09.json",
   "contracts/strategy-taxonomy-2026-09.js",
@@ -35,6 +36,8 @@ const required = [
   "examples/contracts/strategy-flow-input-0.7.json",
   "examples/contracts/strategy-flow-input-0.8-no-track.json",
   "examples/contracts/strategy-flow-input-0.8-track-enabled.json",
+  "examples/contracts/strategy-flow-input-0.9-no-track.json",
+  "examples/contracts/strategy-flow-input-0.9-track-enabled.json",
   "examples/contracts/strategy-flow-input-0.8-no-track.json",
   "examples/contracts/strategy-flow-input-0.8-track-enabled.json",
   "examples/contracts/strategy-flow-registration-metadata-2.0.json",
@@ -72,9 +75,9 @@ for (const relativePath of required) {
 
 const packageJson = readJson("package.json");
 assert(packageJson.name === "strategy-flow-input", "Unexpected package name");
-assert(packageJson.version === "1.12.0", "Package version must be 1.12.0");
-assert(fs.readFileSync(path.join(root, "VERSION.md"), "utf8").includes("# Version 1.12.0"), "VERSION.md must record the 1.12.0 upgrade");
-assert(fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8").includes("## 1.12.0"), "CHANGELOG must record the 1.11 to 1.12 taxonomy change");
+assert(packageJson.version === "1.13.0", "Package version must be 1.13.0");
+assert(fs.readFileSync(path.join(root, "VERSION.md"), "utf8").includes("# Version 1.13.0"), "VERSION.md must record the 1.13.0 upgrade");
+assert(fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8").includes("## 1.13.0"), "CHANGELOG must record the 1.12 to 1.13 action/materials contract change");
 assert(packageJson.files.includes("contracts"), "Package must include authority contracts");
 assert(packageJson.bin?.["strategy-flow-input"] === "./bin/strategy-flow-input.js", "Missing CLI bin entry");
 
@@ -99,10 +102,10 @@ const skillDocumentation = {
   workbench: fs.readFileSync(path.join(root, "skills/strategy-flow-agent/references/workbench-protocol.md"), "utf8"),
 };
 for (const [text, phrase] of [
-  [skillDocumentation.entry, "对象分类使用 Design 0.8 的 `classification` 卡片表达"],
+  [skillDocumentation.entry, "对象分类使用 Design 0.9 的 `classification` 卡片表达"],
   [skillDocumentation.material, "显式信号"],
   [skillDocumentation.material, "弱信号"],
-  [skillDocumentation.material, "当前离线 stub 生成 Design 0.8，但不会自动生成 `classification`"],
+  [skillDocumentation.material, "当前离线 stub 生成 Design 0.9，但不会自动生成 `classification`"],
   [skillDocumentation.human, "对象分类确认"],
   [skillDocumentation.entry, "不向业务人员询问本地工作区 `caseId`"],
   [skillDocumentation.workbench, "CLASSIFICATION_PROCESS_ACTION_REQUIRED"],
@@ -171,13 +174,13 @@ for (const relativePath of [
 assert(
   isDeepStrictEqual(
     readJson("schema/strategy-flow-input.schema.json"),
-    readJson("contracts/strategy-flow-input-0.8.schema.json"),
+    readJson("contracts/strategy-flow-input-0.9.schema.json"),
   ),
-  "Current schema and authority 0.8 contract must stay identical",
+  "Current schema and authority 0.9 contract must stay identical",
 );
 
 const designer = require(path.join(root, "app.js"));
-assert(designer.SUPPORTED_SCHEMA_VERSIONS.join(",") === "strategy-flow-input/0.1,strategy-flow-input/0.2,strategy-flow-input/0.3,strategy-flow-input/0.4,strategy-flow-input/0.5,strategy-flow-input/0.6,strategy-flow-input/0.7,strategy-flow-input/0.8", "Version registry contract failed");
+assert(designer.SUPPORTED_SCHEMA_VERSIONS.join(",") === "strategy-flow-input/0.1,strategy-flow-input/0.2,strategy-flow-input/0.3,strategy-flow-input/0.4,strategy-flow-input/0.5,strategy-flow-input/0.6,strategy-flow-input/0.7,strategy-flow-input/0.8,strategy-flow-input/0.9", "Version registry contract failed");
 assert(designer.parseSchemaVersion("strategy-flow-input/0.2").key === "0.2", "Valid version was not parsed");
 assert(designer.parseSchemaVersion("strategy-flow-input/0.3").key === "0.3", "Valid 0.3 version was not parsed");
 assert(designer.parseSchemaVersion("strategy-flow-input/0.4").key === "0.4", "Valid 0.4 version was not parsed");
@@ -185,6 +188,7 @@ assert(designer.parseSchemaVersion("strategy-flow-input/0.5").key === "0.5", "Va
 assert(designer.parseSchemaVersion("strategy-flow-input/0.6").key === "0.6", "Valid 0.6 version was not parsed");
 assert(designer.parseSchemaVersion("strategy-flow-input/0.7").key === "0.7", "Valid 0.7 version was not parsed");
 assert(designer.parseSchemaVersion("strategy-flow-input/0.8").key === "0.8", "Valid 0.8 version was not parsed");
+assert(designer.parseSchemaVersion("strategy-flow-input/0.9").key === "0.9", "Valid 0.9 version was not parsed");
 assert(designer.parseSchemaVersion("strategy-flow-input/v0.2").valid === false, "Invalid version suffix must fail");
 assert(designer.parseSchemaVersion("other-flow/0.2").valid === false, "Invalid version namespace must fail");
 
@@ -196,7 +200,7 @@ const validResult = designer.validateDocument(canonical);
 assert(validResult.status === "ready_to_submit", `Authority example unexpectedly invalid: ${JSON.stringify(validResult)}`);
 
 const exported = designer.toExportDocument(canonical);
-assert(exported.schemaVersion === "strategy-flow-input/0.8", "Designer must export 0.8");
+assert(exported.schemaVersion === "strategy-flow-input/0.9", "Designer must export 0.9");
 assert(exported.validation.status === "ready_to_submit", "Exported authority example must remain valid");
 assert(!("registrationMetadata" in exported), "Companion metadata must not leak into design JSON");
 assert(designer.validateRegistrationMetadata(metadata).status === "ready_to_submit", "Metadata authority example unexpectedly invalid");
@@ -447,7 +451,7 @@ const classificationResult = designer.validateDocument(classificationCanonical);
 assert(classificationResult.status === "ready_to_submit", `Classification example unexpectedly invalid: ${JSON.stringify(classificationResult)}`);
 assert(classificationResult.errors.length === 0 && classificationResult.warnings.every(error => error.code === "SCHEMA_MIGRATED"), "Classification example must remain semantically clean after 0.7 import");
 const classificationExport = designer.toExportDocument(classificationCanonical);
-assert(classificationExport.schemaVersion === "strategy-flow-input/0.8", "Classification example must upgrade to current export 0.8");
+assert(classificationExport.schemaVersion === "strategy-flow-input/0.9", "Classification example must upgrade to current export 0.9");
 assert(classificationExport.nodes[0].nodeType === "classification", "Classification example must use the classification node type");
 assert(!("strategyId" in classificationExport.strategy), "New imported strategy must omit board-assigned strategyId");
 assert(!("registrationCaseId" in classificationExport.strategy), "New imported strategy must omit board-assigned registration case id");
@@ -466,6 +470,35 @@ const noTrackExport = designer.toExportDocument(noTrackCanonical);
 assert(!("tracks" in noTrackExport) && noTrackExport.nodes.every(node => !("trackId" in node)), "0.8 no-track export must omit tracks and trackId");
 const noTrackRoundTrip = designer.toExportDocument(designer.normalizeDocument(noTrackExport));
 assert(!("tracks" in noTrackRoundTrip) && noTrackRoundTrip.nodes.every(node => !("trackId" in node)), "0.8 no-track round-trip must not drift into track-enabled");
+
+// 0.9：动作、素材是可选自由文本；0.8 文档导入后升到 0.9 且这两个字段归成空值；0.8 文档带上 0.9 字段必须被拒。
+const noTrack09Design = readJson("examples/contracts/strategy-flow-input-0.9-no-track.json");
+const noTrack09Canonical = designer.normalizeDocument(noTrack09Design);
+noTrack09Canonical.registrationMetadata = metadata;
+const noTrack09Result = designer.validateDocument(noTrack09Canonical);
+assert(noTrack09Result.status === "ready_to_submit", `0.9 no-track example unexpectedly invalid: ${JSON.stringify(noTrack09Result)}`);
+const noTrack09Export = designer.toExportDocument(noTrack09Canonical);
+assert(noTrack09Export.schemaVersion === "strategy-flow-input/0.9", "0.9 example must export 0.9");
+const exportedAction09 = noTrack09Export.strategyActions.find(action => action.localId === noTrack09Design.strategyActions[0].localId);
+assert(exportedAction09.action === "入金提醒", "0.9 example must round-trip the free-text action");
+assert(isDeepStrictEqual(exportedAction09.materials, ["链接：https://example.ebscn.com/newcomer-gift", "券：新客大礼包"]), "0.9 example must round-trip the free-text materials list");
+assert(noTrackResult.status === "ready_to_submit", "0.8 example must still import");
+assert(noTrackExport.schemaVersion === "strategy-flow-input/0.9", "0.8 example must upgrade to current export 0.9");
+assert(noTrackExport.strategyActions.every(action => action.action === "" && isDeepStrictEqual(action.materials, [])), "0.8 import must normalise action/materials to empty");
+const migrated08 = designer.migrateDocument(noTrackDesign);
+assert(migrated08.ok && migrated08.document.schemaVersion === "strategy-flow-input/0.9" && !migrated08.document.trackMode, "0.8 must migrate to 0.9 without Track assignment");
+const leaked09Raw = clone(noTrackDesign);
+leaked09Raw.strategyActions[0].action = "入金提醒";
+const leaked09Result = designer.validateDocument(leaked09Raw);
+assert(leaked09Result.errors.some(error => error.code === "SCHEMA_UNKNOWN_FIELD" && error.path.endsWith(".action")), "0.8 document must reject 0.9-only action field");
+const leaked09Unknown = clone(noTrack09Design);
+leaked09Unknown.strategyActions[0].materialType = "图片";
+assert(designer.validateDocument(leaked09Unknown).errors.some(error => error.code === "SCHEMA_UNKNOWN_FIELD" && error.path.endsWith(".materialType")), "0.9 document must still reject unknown strategyAction fields");
+const track09Design = readJson("examples/contracts/strategy-flow-input-0.9-track-enabled.json");
+const track09Canonical = designer.normalizeDocument(track09Design);
+track09Canonical.registrationMetadata = metadata;
+assert(designer.validateDocument(track09Canonical).status === "ready_to_submit", "0.9 track-enabled example unexpectedly invalid");
+assert(designer.toExportDocument(track09Canonical).tracks.length === 2, "0.9 track-enabled example must keep two tracks");
 
 const trackDesign = readJson("examples/contracts/strategy-flow-input-0.8-track-enabled.json");
 const trackCanonical = designer.normalizeDocument(trackDesign);
@@ -493,8 +526,12 @@ const movedLayoutRoundTrip = designer.toExportDocument(designer.normalizeDocumen
 assert(isDeepStrictEqual(movedLayoutRoundTrip.tracks, trackExport.tracks) && isDeepStrictEqual(movedLayoutRoundTrip.columns, trackExport.columns), "Layout coordinates must not derive Track or Column facts");
 assert(isDeepStrictEqual(movedLayoutRoundTrip.nodes.map(node => [node.localId, node.trackId, node.columnId, node.sortOrder]), trackExport.nodes.map(node => [node.localId, node.trackId, node.columnId, node.sortOrder])), "Layout coordinates must not change business ordering or ownership");
 
-const authoritySchema = readJson("contracts/strategy-flow-input-0.8.schema.json");
-assert(authoritySchema.properties.schemaVersion.const === "strategy-flow-input/0.8", "0.8 schema must pin its version");
+const authoritySchema = readJson("contracts/strategy-flow-input-0.9.schema.json");
+assert(authoritySchema.properties.schemaVersion.const === "strategy-flow-input/0.9", "0.9 schema must pin its version");
+assert(authoritySchema.$defs.strategyAction.additionalProperties === false, "0.9 strategyAction must stay closed");
+assert(authoritySchema.$defs.strategyAction.properties.action.type === "string", "0.9 strategyAction.action must be a free-text string");
+assert(isDeepStrictEqual(authoritySchema.$defs.strategyAction.properties.materials, {type: "array", items: {type: "string"}, description: authoritySchema.$defs.strategyAction.properties.materials.description}), "0.9 strategyAction.materials must be a free-text string list");
+assert(!authoritySchema.$defs.strategyAction.required.includes("action") && !authoritySchema.$defs.strategyAction.required.includes("materials"), "0.9 action/materials must stay optional");
 assert(isDeepStrictEqual(
   authoritySchema.$defs.taxonomy.properties.schemaVersion.enum,
   ["strategy-taxonomy/2026-09", "strategy-taxonomy/2026-10"],
@@ -538,7 +575,7 @@ assert(
 const migrationSource = {...classificationDesign, registrationMetadata: metadata};
 const noTrackMigration = designer.migrateDocument(migrationSource);
 assert(noTrackMigration.ok, `0.7 no-track migration failed: ${JSON.stringify(noTrackMigration.errors)}`);
-assert(noTrackMigration.document.schemaVersion === "strategy-flow-input/0.8" && !noTrackMigration.document.trackMode, "0.7 no-track migration must not enable Track");
+assert(noTrackMigration.document.schemaVersion === "strategy-flow-input/0.9" && !noTrackMigration.document.trackMode, "0.7 no-track migration must not enable Track");
 assert(noTrackMigration.document.migrationAudit.some(error => error.code === "MIGRATION_TRACK_NOT_ENABLED"), "0.7 no-track migration must record Track audit");
 const explicitAssignment = {
   tracks: [
@@ -812,7 +849,7 @@ editable02NewStrategy.registrationMetadata = metadata;
 assert(designer.validateDocument(editable02NewStrategy).status === "ready_to_submit", "An imported 0.2 draft with an empty id must be editable as a new 0.4 strategy");
 assert(!("strategyId" in designer.toExportDocument(editable02NewStrategy).strategy), "An imported 0.2 draft with an empty id must export as a new 0.4 strategy");
 
-const unsupported = designer.validateDocument({...externalDesign, schemaVersion: "strategy-flow-input/0.9"});
+const unsupported = designer.validateDocument({...externalDesign, schemaVersion: "strategy-flow-input/0.10"});
 assert(unsupported.errors.some(error => error.code === "SCHEMA_VERSION_UNSUPPORTED"), "Unknown future version must be rejected explicitly");
 const malformed = designer.validateDocument({...externalDesign, schemaVersion: "strategy-flow-input/v0.2"});
 assert(malformed.errors.some(error => error.code === "SCHEMA_VERSION_INVALID"), "Malformed version must be rejected");
@@ -935,7 +972,7 @@ for (const error of agentErrors.errors) {
 }
 
 assert(agentDraft.schemaVersion === "strategy-agent-strategy-draft/0.1", "Agent draft version contract failed");
-assert(agentDraft.candidate.schemaVersion === "strategy-flow-input/0.8", "Draft candidate must use 0.8 create semantics");
+assert(agentDraft.candidate.schemaVersion === "strategy-flow-input/0.9", "Draft candidate must use 0.9 create semantics");
 assert(!("strategyId" in agentDraft.candidate.strategy), "New agent draft must omit strategyId");
 assert(!("registrationCaseId" in agentDraft.candidate.strategy), "New agent draft must omit registrationCaseId");
 assert(agentDraft.registrationMetadataCandidate.schemaVersion === "strategy-flow-registration-metadata/2.0", "Draft metadata candidate must stay on 2.0");
@@ -1052,7 +1089,7 @@ assert(unsupportedEnvelope.status === "ok" && unsupportedEnvelope.data.manifest.
 const draftEnvelope = executeCommand({command: "generate-draft", requestId: "req-test-draft", input: {caseId: agentCaseId}, store: agentStore});
 assert(draftEnvelope.status === "ok", `Agent draft generation failed: ${JSON.stringify(draftEnvelope.error ?? null)}`);
 const generatedDraft = draftEnvelope.data.draft;
-assert(generatedDraft.candidate.schemaVersion === "strategy-flow-input/0.8", "Offline stub must generate Design 0.8");
+assert(generatedDraft.candidate.schemaVersion === "strategy-flow-input/0.9", "Offline stub must generate Design 0.9");
 assert(generatedDraft.candidate.nodes.every(node => !("displayName" in node)), "Offline stub must omit removed displayName");
 assert(!("tracks" in generatedDraft.candidate) && generatedDraft.candidate.nodes.every(node => !("trackId" in node)), "Offline stub must generate no-track 0.8 without inferring Tracks");
 const selectedTaxonomy = new Map(generatedDraft.candidate.taxonomy.tagSelections.map(selection => [selection.fieldCode, selection.values.map(value => value.code)]));

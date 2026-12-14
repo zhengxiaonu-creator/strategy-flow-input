@@ -15,8 +15,9 @@
   const SCHEMA_VERSION_0_6 = "strategy-flow-input/0.6";
   const SCHEMA_VERSION_0_7 = "strategy-flow-input/0.7";
   const SCHEMA_VERSION_0_8 = "strategy-flow-input/0.8";
-  const SCHEMA_VERSION = SCHEMA_VERSION_0_8;
-  const SUPPORTED_SCHEMA_VERSIONS = [SCHEMA_VERSION_0_1, SCHEMA_VERSION_0_2, SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8];
+  const SCHEMA_VERSION_0_9 = "strategy-flow-input/0.9";
+  const SCHEMA_VERSION = SCHEMA_VERSION_0_9;
+  const SUPPORTED_SCHEMA_VERSIONS = [SCHEMA_VERSION_0_1, SCHEMA_VERSION_0_2, SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9];
   const METADATA_SCHEMA_VERSION = "strategy-flow-registration-metadata/2.0";
   const TAXONOMY_SCHEMA_VERSION = "strategy-taxonomy/2026-10";
   const LEGACY_TAXONOMY_SCHEMA_VERSION = "strategy-taxonomy/2026-09";
@@ -447,6 +448,9 @@
       copy: string(source.copy),
       hasLink: source.hasLink === true,
       metrics: array(source.metrics).map(clean).filter(Boolean),
+      // 0.9 新增：动作、素材都是自由文本；旧文档没有这两个字段就归成空值，下游按缺口处理。
+      action: string(source.action),
+      materials: array(source.materials).map(clean).filter(Boolean),
     };
   }
 
@@ -573,13 +577,13 @@
       ? clean(source.sourceSchemaVersion) || parsedVersion.raw
       : parsedVersion.raw;
     const isV0_1 = !isCanonicalInput && sourceSchemaVersion === SCHEMA_VERSION_0_1;
-    const allowedNodeTypes = isCanonicalInput || [SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(sourceSchemaVersion)
+    const allowedNodeTypes = isCanonicalInput || [SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(sourceSchemaVersion)
       ? NODE_TYPES
       : LEGACY_NODE_TYPES;
     const sourceTracks = array(source.tracks);
     const trackMode = isCanonicalInput
       ? source.trackMode === true || sourceTracks.length > 0
-      : sourceSchemaVersion === SCHEMA_VERSION_0_8 && source.tracks !== undefined;
+      : [SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(sourceSchemaVersion) && source.tracks !== undefined;
     const migrationIssues = isCanonicalInput
       ? array(source.migrationIssues)
       : documentMigrationIssues(source, sourceSchemaVersion);
@@ -588,7 +592,7 @@
       : sourceSchemaVersion !== SCHEMA_VERSION && SUPPORTED_SCHEMA_VERSIONS.includes(sourceSchemaVersion)
         ? [issue(
           "MIGRATION_TRACK_NOT_ENABLED",
-          "0.8 未启用业务主线 Track；这不是待补全状态，复杂策略可在编辑器中显式开启",
+          "0.9 未启用业务主线 Track；这不是待补全状态，复杂策略可在编辑器中显式开启",
           "tracks",
         )]
         : [];
@@ -601,14 +605,14 @@
         : normalizeTaxonomy(source.taxonomy),
       trackMode,
       tracks: trackMode ? sourceTracks.map(normalizeTrack) : [],
-      columns: (isCanonicalInput || [SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(sourceSchemaVersion))
+      columns: (isCanonicalInput || [SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(sourceSchemaVersion))
         ? array(source.columns).map(normalizeColumn)
         : (array(source.nodes).length ? [normalizeColumn({localId: "c1", sortOrder: 10})] : []),
       nodes: array(source.nodes).map((node, index) => normalizeNode(
         node,
         index,
         allowedNodeTypes,
-        isCanonicalInput || [SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(sourceSchemaVersion) ? "" : "c1",
+        isCanonicalInput || [SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(sourceSchemaVersion) ? "" : "c1",
         trackMode,
       )),
       edges: array(source.edges).map(normalizeEdge),
@@ -697,9 +701,9 @@
   function validateExternalContractShape(raw, errors, version) {
     const source = raw && typeof raw === "object" ? raw : {};
     const v0_1 = version === SCHEMA_VERSION_0_1;
-    const modernVersion = [SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(version);
-    const hasColumns = [SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(version);
-    const hasTracks = version === SCHEMA_VERSION_0_8;
+    const modernVersion = [SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(version);
+    const hasColumns = [SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(version);
+    const hasTracks = [SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(version);
     const allowedNodeTypes = modernVersion ? NODE_TYPES : LEGACY_NODE_TYPES;
     const requiredStrategyFields = modernVersion
       ? ["strategyName", "paradigm", "owner", "submitter", "version", "versionStatus"]
@@ -767,7 +771,7 @@
       });
     });
     source.nodes?.forEach?.((item, index) => {
-      ["localId", "nodeType", "time", "executor", "subject", ...([SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(version) ? ["sortOrder"] : []), ...(hasColumns ? ["columnId"] : []), "layout"].forEach(key => {
+      ["localId", "nodeType", "time", "executor", "subject", ...([SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(version) ? ["sortOrder"] : []), ...(hasColumns ? ["columnId"] : []), "layout"].forEach(key => {
         if (item?.[key] === undefined) errors.push(issue("SCHEMA_FIELD_REQUIRED", `节点必填字段缺失：${key}`, `nodes[${index}].${key}`));
       });
       ["type", "name", "state"].forEach(key => {
@@ -846,15 +850,17 @@
       });
     });
 
-    const nodeKeys = ["localId", "nodeType", "time", "executor", "subject", ...([SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(version) ? ["sortOrder"] : []), ...(hasColumns ? ["columnId"] : []), ...(hasTracks ? ["trackId"] : []), ...([SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(version) ? [] : ["displayName"]), "layout"];
+    const nodeKeys = ["localId", "nodeType", "time", "executor", "subject", ...([SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(version) ? ["sortOrder"] : []), ...(hasColumns ? ["columnId"] : []), ...(hasTracks ? ["trackId"] : []), ...([SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(version) ? [] : ["displayName"]), "layout"];
     const columnKeys = ["localId", "sortOrder"];
     const trackKeys = ["localId", "name", "description", "sortOrder"];
     const edgeKeys = ["localId", "from", "to", "edgeType", "actorBehavior", "subjectBehavior", "confirmed", "mutexGroup", "overwriteSource", "label", "layout"];
     const behaviorKeys = ["time", "action", "status"];
-    const strategyActionKeys = [SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(version)
+    const strategyActionKeys = version === SCHEMA_VERSION_0_9
+      ? ["localId", "nodeId", "outgoingEdgeId", "judge", "touchScenes", "touchMethods", "theme", "goal", "hook", "copy", "hasLink", "metrics", "action", "materials"]
+      : [SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(version)
       ? ["localId", "nodeId", "outgoingEdgeId", "judge", "touchScenes", "touchMethods", "theme", "goal", "hook", "copy", "hasLink", "metrics"]
       : ["localId", "nodeId", "outgoingEdgeId", ...([SCHEMA_VERSION_0_4].includes(version) ? [] : ["time", "subjectState"]), "judge", "touchScene", "touchMethod", "theme", "goal", "hook", "copy", "hasLink", "metrics"];
-    const processActionKeys = ["localId", "nodeId", "outgoingEdgeId", ...([SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(version) ? [] : ["executor"]), "scene", "condition", "result", "action", "hook", ...([SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(version) ? [] : ["recipient"]), "metrics"];
+    const processActionKeys = ["localId", "nodeId", "outgoingEdgeId", ...([SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(version) ? [] : ["executor"]), "scene", "condition", "result", "action", "hook", ...([SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(version) ? [] : ["recipient"]), "metrics"];
     source.nodes?.forEach?.((item, index) => {
       unknownKeys(item, nodeKeys).forEach(key => errors.push(issue("SCHEMA_UNKNOWN_FIELD", `节点未知字段：${key}`, `nodes[${index}].${key}`)));
       unknownKeys(item?.subject, ["type", "name", "state"]).forEach(key => errors.push(issue("SCHEMA_UNKNOWN_FIELD", `对象未知字段：${key}`, `nodes[${index}].subject.${key}`)));
@@ -879,7 +885,7 @@
     });
     source.strategyActions?.forEach?.((item, index) => {
       unknownKeys(item, strategyActionKeys).forEach(key => errors.push(issue("SCHEMA_UNKNOWN_FIELD", `策略动作未知字段：${key}`, `strategyActions[${index}].${key}`)));
-      if ([SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(version)) {
+      if ([SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(version)) {
         array(item?.touchScenes).forEach((selection, selectionIndex) => {
           unknownKeys(selection, ["code"]).forEach(key => errors.push(issue("SCHEMA_UNKNOWN_FIELD", `触达场景引用未知字段：${key}`, `strategyActions[${index}].touchScenes[${selectionIndex}].${key}`)));
         });
@@ -915,7 +921,7 @@
     const isCanonicalInput = Boolean(input?.taxonomy?.selections);
     const knownExternalVersion = sourceVersion.valid && SUPPORTED_SCHEMA_VERSIONS.includes(sourceVersion.raw);
     if (!isCanonicalInput && knownExternalVersion) validateExternalContractShape(input, errors, sourceVersion.raw);
-    if (!isCanonicalInput && sourceVersion.raw === SCHEMA_VERSION_0_8) {
+    if (!isCanonicalInput && [SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(sourceVersion.raw)) {
       const rawTracksPresent = input?.tracks !== undefined;
       if (rawTracksPresent && !Array.isArray(input.tracks)) {
         errors.push(issue("TRACK_MODE_INVALID", "业务主线 tracks 必须是数组", "tracks"));
@@ -943,20 +949,20 @@
         errors.push(issue("STRATEGY_FIELD_REQUIRED", `策略字段缺失：${key}`, `strategy.${key}`));
       }
     });
-    if ([SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(sourceVersion.raw) && doc.strategy.strategyId && (
+    if ([SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(sourceVersion.raw) && doc.strategy.strategyId && (
       ["待确认", "无", "暂无", "源表未填写"].includes(clean(doc.strategy.strategyId))
       || /^AG-[A-Za-z0-9_-]+$/.test(clean(doc.strategy.strategyId))
       || !/^WB-[A-Za-z0-9][A-Za-z0-9_-]*$/.test(clean(doc.strategy.strategyId))
     )) {
       errors.push(issue("STRATEGY_ID_INVALID", "看板策略编号必须是看板返回的正式编号；新建策略留空，禁止使用本地工作区 ID", "strategy.strategyId"));
     }
-    if ([SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(sourceVersion.raw) && doc.strategy.registrationCaseId && (
+    if ([SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(sourceVersion.raw) && doc.strategy.registrationCaseId && (
       ["待确认", "无", "暂无", "源表未填写"].includes(clean(doc.strategy.registrationCaseId))
       || /^AG-[A-Za-z0-9_-]+$/.test(clean(doc.strategy.registrationCaseId))
     )) {
       errors.push(issue("REGISTRATION_CASE_ID_INVALID", "提交注册 CaseID 必须由看板返回；禁止使用占位文本或 Agent 本地工作区 ID", "strategy.registrationCaseId"));
     }
-    if ([SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(sourceVersion.raw) && doc.strategy.registrationCaseId && doc.strategy.strategyId === doc.strategy.registrationCaseId) {
+    if ([SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(sourceVersion.raw) && doc.strategy.registrationCaseId && doc.strategy.strategyId === doc.strategy.registrationCaseId) {
       errors.push(issue("REGISTRATION_CASE_ID_INVALID", "提交注册 CaseID 与正式策略编号必须是两个不同标识", "strategy.registrationCaseId"));
     }
 
@@ -1619,8 +1625,8 @@
     if (value?.schemaVersion !== "strategy-agent-strategy-draft/0.1") {
       return {ok: false, error: "草稿必须是 strategy-agent-strategy-draft/0.1"};
     }
-    if (![SCHEMA_VERSION_0_2, SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8].includes(value.candidate?.schemaVersion)) {
-      return {ok: false, error: "candidate 必须是 strategy-flow-input/0.2、0.3、0.4、0.5、0.6、0.7 或 0.8"};
+    if (![SCHEMA_VERSION_0_2, SCHEMA_VERSION_0_3, SCHEMA_VERSION_0_4, SCHEMA_VERSION_0_5, SCHEMA_VERSION_0_6, SCHEMA_VERSION_0_7, SCHEMA_VERSION_0_8, SCHEMA_VERSION_0_9].includes(value.candidate?.schemaVersion)) {
+      return {ok: false, error: "candidate 必须是 strategy-flow-input/0.2、0.3、0.4、0.5、0.6、0.7、0.8 或 0.9"};
     }
     if (value.registrationMetadataCandidate?.schemaVersion !== METADATA_SCHEMA_VERSION) {
       return {ok: false, error: "registrationMetadataCandidate 必须是 strategy-flow-registration-metadata/2.0"};
@@ -1676,7 +1682,9 @@
       return {ok: false, errors: [issue("SCHEMA_VERSION_UNSUPPORTED", `不支持的迁移来源版本：${sourceVersion.raw || "空"}`, "schemaVersion")]};
     }
     if (sourceVersion.raw === SCHEMA_VERSION_0_8) {
-      return {ok: false, errors: [issue("SCHEMA_VERSION_UNSUPPORTED", "0.8 文档无需迁移；请直接导入", "schemaVersion")]};
+      // 0.8 → 0.9 只多了可选的 action / materials，没有结构变化：原样归一、版本号升到当前，不需要 Track 分配。
+      const documentValue = normalizeDocument({...source, schemaVersion: SCHEMA_VERSION_0_9});
+      return {ok: true, document: documentValue, validation: validateDocument(documentValue)};
     }
     if (trackAssignment === null || trackAssignment === undefined) {
       const documentValue = normalizeDocument(source);
@@ -1714,7 +1722,7 @@
 
     const migratedSource = {
       ...source,
-      schemaVersion: SCHEMA_VERSION_0_8,
+      schemaVersion: SCHEMA_VERSION,
       tracks,
       nodes: array(source.nodes).map(node => ({...node, trackId: assignments[clean(node?.localId)]})),
     };
@@ -1733,6 +1741,7 @@
     SCHEMA_VERSION_0_6,
     SCHEMA_VERSION_0_7,
     SCHEMA_VERSION_0_8,
+    SCHEMA_VERSION_0_9,
     SUPPORTED_SCHEMA_VERSIONS,
     TAXONOMY_SCHEMA_VERSION,
     TAXONOMY_FIELDS,
@@ -2393,6 +2402,8 @@
         hook: "待确认",
         copy: "待确认",
         metrics: ["待确认"],
+        action: "",
+        materials: [],
       });
       pushHistory("add-strategy-action");
       documentState.strategyActions.push(action);
@@ -3044,6 +3055,10 @@
       return textareaField(label, path, values.join("\n"), "每行一个指标；缺失填“待确认”");
     }
 
+    function materialsField(label, path, values) {
+      return textareaField(label, path, values.join("\n"), "每行一个素材，建议写「类型：引用」，如「链接：https://…」「券：新客大礼包」；没有就留空");
+    }
+
     function systemIdField(label, value, note) {
       return `<div class="system-field"><span>${escapeHtml(label)}（自动生成）</span><b>${escapeHtml(value || "待生成")}</b><small>${escapeHtml(note)}</small></div>`;
     }
@@ -3281,7 +3296,7 @@
     function renderBasicInspector() {
       const strategy = documentState.strategy;
       inspectorContent.innerHTML = `<div class="side-block primary">
-          <div class="inspector-head"><div><b>策略基础信息</b><small>strategy-flow-input/0.8 · 标签由 taxonomy 统一承载</small></div></div>
+          <div class="inspector-head"><div><b>策略基础信息</b><small>strategy-flow-input/0.9 · 标签由 taxonomy 统一承载</small></div></div>
         <div class="inspector-form field-grid">
           ${inputField("策略名称", "strategy.strategyName", strategy.strategyName)}
           ${inputField("看板策略编号", "strategy.strategyId", strategy.strategyId, "text", "更新已有策略时填写；新建策略留空")}
@@ -3519,11 +3534,13 @@
             <p class="field-help wide">进入条件是这条触达内容被选用前的前置判断，用来筛“该用哪套内容”。它不决定流程是否进入下一张卡片；流程走向仍由流转规则的执行人行为和对象行为判断。</p>
             ${touchSelectionField("touchScenes", action.touchScenes)}
             ${touchSelectionField("touchMethods", action.touchMethods)}
+            ${inputField("动作", `strategyActions.${action.localId}.action`, action.action, "text", "业务显式填写的动作名；不填则按缺失处理，不从话术主题推断")}
             ${inputField("话术主题", `strategyActions.${action.localId}.theme`, action.theme)}
             ${inputField("核心目标", `strategyActions.${action.localId}.goal`, action.goal)}
             ${inputField("核心抓手", `strategyActions.${action.localId}.hook`, action.hook)}
             <div class="wide">${checkboxField("是否带链接", `strategyActions.${action.localId}.hasLink`, action.hasLink)}</div>
             <div class="wide">${textareaField("文案", `strategyActions.${action.localId}.copy`, action.copy)}</div>
+            <div class="wide">${materialsField("素材", `strategyActions.${action.localId}.materials`, action.materials)}</div>
             <div class="wide">${metricsField("考察指标", `strategyActions.${action.localId}.metrics`, action.metrics)}</div>
           </div>
         </div>`;
@@ -3624,7 +3641,7 @@
     function issueSource(item) {
       const domain = issueDomain(item.path);
       if (domain === "metadata") return "Metadata 2.0";
-      if (domain === "flow" || domain === "contract") return "Design 0.8";
+      if (domain === "flow" || domain === "contract") return "Design 0.9";
       return domain === "taxonomy" ? "Design taxonomy" : "Design strategy";
     }
 
@@ -3632,7 +3649,7 @@
       const advice = {
         SCHEMA_VERSION_REQUIRED: "补齐 schemaVersion 后重新导入。",
         SCHEMA_VERSION_INVALID: "使用 strategy-flow-input/<major>.<minor> 格式。",
-        SCHEMA_VERSION_UNSUPPORTED: "改用当前已注册的 0.1 / 0.2 / 0.3 / 0.4 / 0.5 / 0.6 / 0.7 / 0.8 契约。",
+        SCHEMA_VERSION_UNSUPPORTED: "改用当前已注册的 0.1 / 0.2 / 0.3 / 0.4 / 0.5 / 0.6 / 0.7 / 0.8 / 0.9 契约。",
         SCHEMA_UNKNOWN_FIELD: "删除契约未定义的字段，或升级到承载该字段的版本。",
         STRATEGY_FIELD_REQUIRED: "在基础信息 Tab 补齐策略事实。",
         TAG_FIELD_REQUIRED: "在策略标签 Tab 选择必填标签。",
@@ -3798,7 +3815,7 @@
         ? `  --case ${clean(documentState.strategy.registrationCaseId)} \\\n`
         : "";
       el("exportCliTemplate").value = `python3 strategy-workbench/scripts/manage_case.py --json import-flow \\
-${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) || "strategy-flow"}-0.8.json \\
+${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) || "strategy-flow"}-0.9.json \\
   --metadata ./${clean(documentState.strategy.strategyName) || "strategy-flow"}-registration-metadata-2.0.json \\
   --actor 李四 \\
   --request-id REQ-IMPORT-FLOW-001`;
@@ -4042,7 +4059,7 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       pushHistory(path);
       if (target.type === "checkbox") {
         setPath(path, target.checked);
-      } else if (path.endsWith(".metrics")) {
+      } else if (path.endsWith(".metrics") || path.endsWith(".materials")) {
         setPath(path, target.value.split(/\n|(、)/).map(clean).filter(Boolean));
       } else {
         setPath(path, path.endsWith(".sortOrder") && clean(target.value) !== ""
@@ -4933,7 +4950,7 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
           { localId: "e2", from: "n2", to: "n3", edgeType: "handoff", actorBehavior: { time: "观察期结束前", action: "人工跟进", status: "executed" }, subjectBehavior: { time: "观察期结束前", action: "完成转化", status: "happened" }, confirmed: true, mutexGroup: "g2", label: "跟进并完成转化" },
         ],
         strategyActions: [
-          { localId: "sa1", nodeId: "n1", outgoingEdgeId: "e1", judge: "无前置判断（流程入口）", touchScenes: [{ code: "app" }], touchMethods: [{ code: "in_app_message", parentCode: "app" }], theme: "引导完成关键行为", goal: "引导完成关键行为", hook: "通用权益", copy: "【通用示例文案】请按实际策略替换。", hasLink: true, metrics: ["触达数", "点击数", "点击率"] },
+          { localId: "sa1", nodeId: "n1", outgoingEdgeId: "e1", judge: "无前置判断（流程入口）", touchScenes: [{ code: "app" }], touchMethods: [{ code: "in_app_message", parentCode: "app" }], theme: "引导完成关键行为", goal: "引导完成关键行为", hook: "通用权益", copy: "【通用示例文案】请按实际策略替换。", action: "入金提醒", materials: ["链接：https://example.ebscn.com/newcomer-gift"], hasLink: true, metrics: ["触达数", "点击数", "点击率"] },
         ],
         processActions: [
           { localId: "pa1", nodeId: "n2", outgoingEdgeId: "", scene: "按实际场景填写", condition: "客户已触达且需要人工跟进", result: "线索转交责任执行人", action: "转交线索给责任执行人", hook: "待确认", metrics: ["任务数"] },

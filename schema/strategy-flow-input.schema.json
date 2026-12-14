@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://ebscn.local/strategy-flow-input/0.8/schema.json",
+  "$id": "https://ebscn.local/strategy-flow-input/0.9/schema.json",
   "title": "EBSCN Strategy Flow Input",
   "type": "object",
   "additionalProperties": false,
@@ -16,7 +16,7 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": "strategy-flow-input/0.8"
+      "const": "strategy-flow-input/0.9"
     },
     "strategy": {
       "$ref": "#/$defs/strategy"
@@ -607,6 +607,17 @@
           "items": {
             "$ref": "#/$defs/touchMethodSelection"
           }
+        },
+        "action": {
+          "type": "string",
+          "description": "动作名，自由文本。由业务在提交表显式填写；不填则下游按缺口处理，不从话术主题推断。"
+        },
+        "materials": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "素材，自由文本列表。建议写法「类型：引用」，如「链接：https://…」「券：新客大礼包」；不建类型枚举。"
         }
       }
     },
