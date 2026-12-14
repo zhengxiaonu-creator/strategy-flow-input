@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.13.0 — 2026-12-14
+
+Upgrade the design contract to `strategy-flow-input/0.9`.
+
+### Added
+
+- `strategyActions[].action` (optional, free text): the action name filled in explicitly by the business; never inferred from `theme`.
+- `strategyActions[].materials` (optional, free-text list): materials in the suggested form `类型：引用`; no type enumeration.
+- Inspector fields for 动作 and 素材 on 客户触达内容; examples `strategy-flow-input-0.9-no-track.json` / `-0.9-track-enabled.json`.
+
+### Changed
+
+- 0.8 documents import without a Track assignment and upgrade to 0.9 with `action` / `materials` normalised to empty values; older versions migrate straight to 0.9.
+- 0.8 documents carrying `action` / `materials` are rejected as unknown fields: the two keys belong to 0.9 only.
+
 ## 1.12.0 — 2026-10-19
 
 Updated `strategy-taxonomy/2026-10` for the strategy board's latest label system. `strategy-taxonomy/2026-09` remains read-only and unchanged.

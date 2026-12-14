@@ -1,3 +1,11 @@
+# Version 1.13.0 — 2026-12-14
+
+Release tag: `v1.13.0`
+
+- Upgrade the design contract to `strategy-flow-input/0.9`: optional free-text `action` and `materials` on `strategyActions[]`, editable in the inspector, no vocabulary.
+- 0.8 documents import as-is and upgrade to 0.9; 0.8 documents carrying the new keys are rejected.
+- Add 0.9 no-track / track-enabled examples and round-trip tests.
+
 # Version 1.12.0 — 2026-10-19
 
 Release tag: `v1.12.0` (pending PR acceptance)
