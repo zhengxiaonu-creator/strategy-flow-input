@@ -75,9 +75,9 @@ for (const relativePath of required) {
 
 const packageJson = readJson("package.json");
 assert(packageJson.name === "strategy-flow-input", "Unexpected package name");
-assert(packageJson.version === "1.13.0", "Package version must be 1.13.0");
-assert(fs.readFileSync(path.join(root, "VERSION.md"), "utf8").includes("# Version 1.13.0"), "VERSION.md must record the 1.13.0 upgrade");
-assert(fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8").includes("## 1.13.0"), "CHANGELOG must record the 1.12 to 1.13 action/materials contract change");
+assert(packageJson.version === "1.13.1", "Package version must be 1.13.1");
+assert(fs.readFileSync(path.join(root, "VERSION.md"), "utf8").includes("# Version 1.13.1"), "VERSION.md must record the 1.13.1 fix");
+assert(fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8").includes("## 1.13.1"), "CHANGELOG must record the 1.13.1 example fix");
 assert(packageJson.files.includes("contracts"), "Package must include authority contracts");
 assert(packageJson.bin?.["strategy-flow-input"] === "./bin/strategy-flow-input.js", "Missing CLI bin entry");
 
@@ -849,6 +849,17 @@ editable02NewStrategy.registrationMetadata = metadata;
 assert(designer.validateDocument(editable02NewStrategy).status === "ready_to_submit", "An imported 0.2 draft with an empty id must be editable as a new 0.4 strategy");
 assert(!("strategyId" in designer.toExportDocument(editable02NewStrategy).strategy), "An imported 0.2 draft with an empty id must export as a new 0.4 strategy");
 
+// 每个示例都必须能按它自己声明的契约版本导入：升版本号不改结构是最容易犯的错（v1.13.0 的 customer-strategy.json 就犯过）。
+for (const examplePath of [
+  "examples/customer-strategy.json",
+  ...fs.readdirSync(path.join(root, "examples/contracts")).filter(name => name.startsWith("strategy-flow-input-") && name.endsWith(".json")).map(name => `examples/contracts/${name}`),
+]) {
+  const exampleSchemaVersion = readJson(examplePath).schemaVersion;
+  const exampleResult = designer.validateDocument(readJson(examplePath));
+  // 老示例（0.1）缺 taxonomy 标签是已知待补项（TAG_FIELD_REQUIRED），不算结构错误；这里只盯 SCHEMA_*。
+  const schemaErrors = exampleResult.errors.filter(error => String(error.code).startsWith("SCHEMA_"));
+  assert(schemaErrors.length === 0, `${examplePath} must import under its declared ${exampleSchemaVersion}: ${JSON.stringify(schemaErrors.slice(0, 2))}`);
+}
 const unsupported = designer.validateDocument({...externalDesign, schemaVersion: "strategy-flow-input/0.10"});
 assert(unsupported.errors.some(error => error.code === "SCHEMA_VERSION_UNSUPPORTED"), "Unknown future version must be rejected explicitly");
 const malformed = designer.validateDocument({...externalDesign, schemaVersion: "strategy-flow-input/v0.2"});

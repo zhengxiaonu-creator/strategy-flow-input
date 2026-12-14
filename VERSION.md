@@ -1,3 +1,10 @@
+# Version 1.13.1 — 2026-12-15
+
+Release tag: `v1.13.1`
+
+- Fix `examples/customer-strategy.json`: v1.13.0 had bumped its `schemaVersion` to 0.9 while keeping the 0.1 structure, which made it invalid under every registered contract. It declares `strategy-flow-input/0.1` again.
+- Add a test that every shipped example imports under its own declared version (no `SCHEMA_*` errors).
+
 # Version 1.13.0 — 2026-12-14
 
 Release tag: `v1.13.0`

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.13.1 — 2026-12-15
+
+### Fixed
+
+- `examples/customer-strategy.json` was declared as 0.9 but kept the 0.1 structure; it declares 0.1 again and a new test imports every shipped example under its own declared version.
+
 ## 1.13.0 — 2026-12-14
 
 Upgrade the design contract to `strategy-flow-input/0.9`.
