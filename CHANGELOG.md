@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.13.2 — 2026-12-16
+
+Wording only (Issue #18): current-tense docs and contracts no longer use the board-specific legacy term for the downstream definition artifact.
+
+### Changed
+
+- `contracts/strategy-flow-input-0.9.schema.json` (and its `schema/` mirror): `strategyActions[].action` is "由业务显式填写"; `schemaVersion` stays 0.9.
+- `README.md` 0.9 section and `AGENTS.md`: generic downstream wording (下游业务口径 / 由业务显式填写).
+- `index.html` MVP note: "不直接生成下游定义工件".
+
 ## 1.13.1 — 2026-12-15
 
 ### Fixed

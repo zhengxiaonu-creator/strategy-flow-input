@@ -1,3 +1,10 @@
+# Version 1.13.2 — 2026-12-16
+
+Release tag: `v1.13.2`
+
+- Reword current-tense documentation and contract descriptions to drop the board-specific legacy term for the downstream definition artifact (Issue #18): the generic orchestrator speaks of 下游业务口径 / 下游定义工件, and `strategyActions[].action` is filled in explicitly by the business.
+- Description-only change: `schemaVersion` stays `strategy-flow-input/0.9`; no JSON structure, key, or validation change.
+
 # Version 1.13.1 — 2026-12-15
 
 Release tag: `v1.13.1`

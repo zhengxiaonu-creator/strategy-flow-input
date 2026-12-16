@@ -75,9 +75,9 @@ for (const relativePath of required) {
 
 const packageJson = readJson("package.json");
 assert(packageJson.name === "strategy-flow-input", "Unexpected package name");
-assert(packageJson.version === "1.13.1", "Package version must be 1.13.1");
-assert(fs.readFileSync(path.join(root, "VERSION.md"), "utf8").includes("# Version 1.13.1"), "VERSION.md must record the 1.13.1 fix");
-assert(fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8").includes("## 1.13.1"), "CHANGELOG must record the 1.13.1 example fix");
+assert(packageJson.version === "1.13.2", "Package version must be 1.13.2");
+assert(fs.readFileSync(path.join(root, "VERSION.md"), "utf8").includes("# Version 1.13.2"), "VERSION.md must record the 1.13.2 wording release");
+assert(fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8").includes("## 1.13.2"), "CHANGELOG must record the 1.13.2 wording release");
 assert(packageJson.files.includes("contracts"), "Package must include authority contracts");
 assert(packageJson.bin?.["strategy-flow-input"] === "./bin/strategy-flow-input.js", "Missing CLI bin entry");
 
