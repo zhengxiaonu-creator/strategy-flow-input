@@ -8,6 +8,11 @@ One lineage: the GitHub `main` (0.9 contract) and the 2026-11-12 ~ 2026-11-28 lo
 
 ### Added
 
+- 客户触达内容和执行跟进动作支持复制到另一张流程卡片：属性栏「复制到其他流程卡片」一步完成，`Ctrl/⌘ + C` 复制动作后选中目标卡片再 `Ctrl/⌘ + V` 也可粘贴。
+  - 复制保留全部业务内容并生成新的 `sa` / `pa` 系统编号，原动作不变。
+  - 绑定的流转规则属于源卡片出边，跨卡片复制后清空；继承字段由目标卡片实时派生。
+  - 对象分类卡片禁止挂接客户触达内容，复制到分类卡片会被阻止并提示。
+  - 选中流程卡片后可通过「复制本卡片业务内容」一次性复制该卡片下的全部动作。
 - `strategy-flow-input validate <design.json> [--metadata <path>] --json`：不开浏览器，复用编辑器 `validateDocument` 校验设计文件；stdout 为 `strategy-flow-input-cli/0.1` JSON 信封（`status` / `valid` / `designSchemaVersion` / `errors[]` / `warnings[]` / `hash`），exit 0 成功 / 1 失败。不传 `--metadata` 时不检查注册元数据。
 - `strategy-flow-input export-bundle --design <path> --metadata <path> --out <dir>`：把浏览器下载的两个 JSON 打成三件套目录（`design.json` + `metadata.json` + `manifest.json`）；manifest 记录每个输入文件的 sha256 / 字节数、`designSchemaVersion`、`designerVersion` 与 `bundledAt`，同一输入重复打包除 `bundledAt` 外逐字节一致。输出目录必须不存在或为空。
 - 契约先行：`contracts/strategy-flow-input-cli-validate-0.1.schema.json`、`contracts/strategy-flow-input-cli-export-bundle-0.1.schema.json`、`contracts/strategy-flow-input-bundle-manifest-0.1.schema.json`、`contracts/strategy-flow-input-cli-errors-0.1.json`（`E_BUNDLE_INPUT_MISSING` / `E_BUNDLE_INPUT_INVALID` / `E_BUNDLE_OUT_DIR_INVALID`），示例在 `examples/contracts/cli/`。
@@ -48,6 +53,10 @@ Upgrade the design contract to `strategy-flow-input/0.9`.
 
 - 0.8 documents import without a Track assignment and upgrade to 0.9 with `action` / `materials` normalised to empty values; older versions migrate straight to 0.9.
 - 0.8 documents carrying `action` / `materials` are rejected as unknown fields: the two keys belong to 0.9 only.
+
+### Fixed
+
+- 触达场景 / 触达方式下拉打开时按 `Esc` 只关闭下拉，不再同时清空画布选中对象并把属性栏清空。
 
 ## 1.12.0 — 2026-10-19
 
