@@ -284,7 +284,7 @@ strategy-flow-registration-metadata/2.0
 
 ### Agent 工作台（M0–M4）
 
-Agent 通道协议见 `references/agent-protocol.md`，契约只新增、不改动上述输出 Schema。当前已实现本地解析（docx/xlsx/pptx/csv/md，零依赖）、离线 stub 草稿生成、页面草稿审查、可选一次性 token 审计与审计状态机：
+Agent 通道协议见 `references/agent-protocol.md`，契约只新增、不改动上述输出 Schema。当前已实现本地解析（docx/xlsx/pptx/csv/md，零依赖）、离线 stub 草稿生成、`?agentDraft=&agentCorpus=` URL 自动导入、可选一次性 token 审计与审计状态机：
 
 - Response envelope：`contracts/strategy-agent-response-0.1.schema.json`
 - Source manifest：`contracts/strategy-agent-source-manifest-0.1.schema.json`
@@ -473,6 +473,4 @@ no_requirement   无行为要求
 
 ## 下一步
 
-1. 增加 `validate --json` 子命令：不开浏览器校验一份设计文件。
-2. 增加 `export-bundle` 子命令：把浏览器下载的 Design / Metadata JSON 打成带 sha256 manifest 的目录。
-3. README 版本号由 CI 校验与 `package.json` 一致。
+暂无排期中的功能。`validate --json`、`export-bundle` 与 README 版本号 CI 校验均已交付，见上文「CLI 子命令」与「当前边界」。

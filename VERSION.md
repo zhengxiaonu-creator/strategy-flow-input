@@ -3,6 +3,7 @@
 Release tag: `v1.14.0`
 
 - Merge the 2026-11-12 ~ 2026-11-28 local lineage into `origin/main`: `export-draft`, touch-plan extraction, campaign-document extraction, and `append-import` now ship from one `main` alongside the `strategy-flow-input/0.9` contract.
+- Add cross-card action copy: the inspector's "复制到其他流程卡片" copies a strategy or process action onto another flow card, "复制本卡片业务内容" copies every action mounted on the selected card, and `Ctrl/⌘ + C` / `Ctrl/⌘ + V` pastes copied actions onto the selected card. Copies keep the business content and get a fresh `sa` / `pa` ID; the source action and its edge binding stay untouched, and classification cards still reject strategy actions.
 - Add the `validate --json` CLI subcommand: validate a design file (optionally with its metadata file) without opening the browser, reusing the editor's `validateDocument`; stdout is a `strategy-flow-input-cli/0.1` JSON envelope and the exit code is 0 on valid input, 1 otherwise.
 - Add the `export-bundle` CLI subcommand: package the two browser-downloaded JSON files into a three-file bundle (`design.json` + `metadata.json` + `manifest.json` with per-file sha256 and byte counts); two bundles of the same input differ only in `bundledAt`.
 - Add the bundle protocol contracts (`strategy-flow-input-cli/0.1` envelopes, `strategy-flow-bundle/0.1` manifest, `E_BUNDLE_*` error registry) and `examples/contracts/cli/`.
