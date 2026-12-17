@@ -185,15 +185,23 @@ function runExportBundle(argv) {
   const designTarget = path.join(outDir, "design.json");
   const metadataTarget = path.join(outDir, "metadata.json");
   const manifestTarget = path.join(outDir, "manifest.json");
+  // Hash each input once; the manifest and the envelope describe the same
+  // files and must never disagree about sha256 or byte count.
+  const inputFiles = [
+    {name: "design.json", bytes: design.bytes, target: designTarget},
+    {name: "metadata.json", bytes: metadata.bytes, target: metadataTarget},
+  ].map(file => ({
+    name: file.name,
+    path: file.target,
+    sha256: sha256(file.bytes),
+    bytes: file.bytes.length,
+  }));
   const manifest = {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
     designSchemaVersion: design.document.schemaVersion,
     designerVersion: version,
     bundledAt: new Date().toISOString(),
-    files: [
-      {name: "design.json", sha256: sha256(design.bytes), bytes: design.bytes.length},
-      {name: "metadata.json", sha256: sha256(metadata.bytes), bytes: metadata.bytes.length},
-    ],
+    files: inputFiles.map(({name, sha256: digest, bytes}) => ({name, sha256: digest, bytes})),
   };
   const manifestBytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   try {
@@ -219,8 +227,7 @@ function runExportBundle(argv) {
       bundle: {
         dir: outDir,
         files: [
-          {name: "design.json", path: designTarget, sha256: sha256(design.bytes), bytes: design.bytes.length},
-          {name: "metadata.json", path: metadataTarget, sha256: sha256(metadata.bytes), bytes: metadata.bytes.length},
+          ...inputFiles,
           {name: "manifest.json", path: manifestTarget, sha256: sha256(manifestBytes), bytes: manifestBytes.length},
         ],
         manifest,
