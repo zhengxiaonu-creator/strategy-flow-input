@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "strategy-flow-input-cli/0.1",
+  "command": "validate",
+  "status": "error",
+  "valid": false,
+  "designSchemaVersion": "strategy-flow-input/0.9",
+  "errors": [
+    {
+      "code": "STRATEGY_FIELD_REQUIRED",
+      "message": "策略字段缺失：owner",
+      "path": "strategy.owner"
+    }
+  ],
+  "warnings": [],
+  "hash": "01b8799082d39a49675c723a5edbc1b1432dc4801cb2adc00361e9bbfdbe0cf1"
+}

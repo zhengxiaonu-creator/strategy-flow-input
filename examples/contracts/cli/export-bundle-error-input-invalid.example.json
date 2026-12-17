@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "strategy-flow-input-cli/0.1",
+  "command": "export-bundle",
+  "status": "error",
+  "errors": [
+    {
+      "code": "E_BUNDLE_INPUT_INVALID",
+      "message": "输入未通过设计器校验，未写出任何文件。"
+    },
+    {
+      "code": "STRATEGY_FIELD_REQUIRED",
+      "message": "策略字段缺失：owner",
+      "path": "strategy.owner"
+    }
+  ]
+}

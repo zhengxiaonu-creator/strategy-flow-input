@@ -1,9 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.14.0 — 2026-12-17
+
+Release tag: `v1.14.0`
+
+One lineage: the GitHub `main` (0.9 contract) and the 2026-11-12 ~ 2026-11-28 local lineage (`export-draft`, touch-plan extraction, campaign-document extraction, `append-import`) are merged. The four colliding local release tags were deleted on 2026-12-17.
 
 ### Added
 
+- `strategy-flow-input validate <design.json> [--metadata <path>] --json`：不开浏览器，复用编辑器 `validateDocument` 校验设计文件；stdout 为 `strategy-flow-input-cli/0.1` JSON 信封（`status` / `valid` / `designSchemaVersion` / `errors[]` / `warnings[]` / `hash`），exit 0 成功 / 1 失败。不传 `--metadata` 时不检查注册元数据。
+- `strategy-flow-input export-bundle --design <path> --metadata <path> --out <dir>`：把浏览器下载的两个 JSON 打成三件套目录（`design.json` + `metadata.json` + `manifest.json`）；manifest 记录每个输入文件的 sha256 / 字节数、`designSchemaVersion`、`designerVersion` 与 `bundledAt`，同一输入重复打包除 `bundledAt` 外逐字节一致。输出目录必须不存在或为空。
+- 契约先行：`contracts/strategy-flow-input-cli-validate-0.1.schema.json`、`contracts/strategy-flow-input-cli-export-bundle-0.1.schema.json`、`contracts/strategy-flow-input-bundle-manifest-0.1.schema.json`、`contracts/strategy-flow-input-cli-errors-0.1.json`（`E_BUNDLE_INPUT_MISSING` / `E_BUNDLE_INPUT_INVALID` / `E_BUNDLE_OUT_DIR_INVALID`），示例在 `examples/contracts/cli/`。
 - 导入菜单新增「追加 Design」：上传 Design JSON 时合并进当前画布，不再替换上一个 design，支持多 design 组合编排。
   - `localId` 冲突自动重命名并同步重映射连线、动作引用；改名清单在追加结果提示中给出数量。
   - 策略字段（名称、范式、Track 模式、标签字典版本等）不一致时保留当前草稿值，并以 `MERGE_STRATEGY_FIELD_CONFLICT` 警告提示；空草稿则整体采用 incoming 的文档级设置。

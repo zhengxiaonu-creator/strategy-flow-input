@@ -12,25 +12,25 @@
 1.14.0
 ```
 
-当前 `main` 已合并本地谱系的四个功能（`export-draft`、触达计划提取、活动文档提取、`append-import`）与 0.9 契约；`package.json` 版本为 `1.14.0`，对应 tag 待发布。要试用合并后的功能，请使用 `#main` 安装或直接克隆当前主干。追求已发布口径时使用下方 `#v1.13.2` 示例。
+当前 `main` 已合并本地谱系的四个功能（`export-draft`、触达计划提取、活动文档提取、`append-import`）与 0.9 契约；`package.json` 版本为 `1.14.0`，对应 tag `v1.14.0`。
 
 一次性运行：
 
 ```bash
-npx github:zhengxiaonu-creator/strategy-flow-input#v1.13.2 --open
+npx github:zhengxiaonu-creator/strategy-flow-input#v1.14.0 --open
 ```
 
 全局安装：
 
 ```bash
-npm install -g github:zhengxiaonu-creator/strategy-flow-input#v1.13.2
+npm install -g github:zhengxiaonu-creator/strategy-flow-input#v1.14.0
 strategy-flow-input --open
 ```
 
 安装到当前项目：
 
 ```bash
-npm install --save-dev github:zhengxiaonu-creator/strategy-flow-input#v1.13.2
+npm install --save-dev github:zhengxiaonu-creator/strategy-flow-input#v1.14.0
 npx strategy-flow-input --open
 ```
 
@@ -42,7 +42,7 @@ cd strategy-flow-input
 npm start
 ```
 
-使用当前主干时，把安装示例中的 `#v1.13.2` 替换为 `#main`，或直接克隆后运行 `npm start`。
+使用当前主干时，把安装示例中的 `#v1.14.0` 替换为 `#main`，或直接克隆后运行 `npm start`。
 
 CLI 选项：
 
@@ -53,6 +53,15 @@ CLI 选项：
 --help          查看帮助
 ```
 
+CLI 子命令（不开浏览器、零新依赖，stdout 为 JSON 信封，exit 0 成功 / 1 失败）：
+
+```bash
+strategy-flow-input validate <design.json> [--metadata <path>] --json
+strategy-flow-input export-bundle --design <path> --metadata <path> --out <dir>
+```
+
+`--json` 可省略：两个子命令的 stdout 始终是 JSON。
+
 `package.json` 中 `private: true` 只用于防止误发布到 npm registry，不影响从 GitHub 安装。
 
 ## 当前边界
@@ -62,6 +71,10 @@ CLI 选项：
 - 修改会自动保存到本机浏览器，也提供「保存草稿」按钮做显式确认；正式交付仍以导出 JSON 为准。
 - JSON 是事实源；Mermaid 是投影，不承诺无损 round-trip。
 - 拖拽坐标只存于 `layout`，不参与业务语义。
+- 设计器另有两个纯 Node 子命令，不开浏览器、不写 case / registry：
+  - `strategy-flow-input validate <design.json> [--metadata <path>] --json`：复用编辑器同一个 `validateDocument`，stdout 为 `strategy-flow-input-cli/0.1` 信封（`status` / `valid` / `designSchemaVersion` / `errors[]` / `warnings[]` / `hash`）；不传 `--metadata` 时不检查注册元数据。
+  - `strategy-flow-input export-bundle --design <path> --metadata <path> --out <dir>`：把浏览器下载的两个 JSON 打成三件套目录（`design.json` + `metadata.json` + `manifest.json`）；manifest 记录两个输入文件的 sha256 / 字节数、设计器版本与 `bundledAt`，同一输入重复打包除 `bundledAt` 外逐字节一致。输出目录必须不存在或为空。
+  - 错误码：`E_BUNDLE_INPUT_MISSING`（输入缺失）、`E_BUNDLE_INPUT_INVALID`（校验不过）、`E_BUNDLE_OUT_DIR_INVALID`（目录非空 / 不可写）；契约见 `contracts/strategy-flow-input-cli-*-0.1.schema.json` 与 `contracts/strategy-flow-input-bundle-manifest-0.1.schema.json`，示例见 `examples/contracts/cli/`。
 
 ## 打开方式
 

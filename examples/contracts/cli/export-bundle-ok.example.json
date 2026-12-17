@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "strategy-flow-input-cli/0.1",
+  "command": "export-bundle",
+  "status": "ok",
+  "bundle": {
+    "dir": "/tmp/strategy-bundle-example",
+    "files": [
+      {
+        "name": "design.json",
+        "path": "/tmp/strategy-bundle-example/design.json",
+        "sha256": "1982c6fafdb4ae0f14f5e599bd6cb2e25ea4e5700a9b43280822bce382553908",
+        "bytes": 7480
+      },
+      {
+        "name": "metadata.json",
+        "path": "/tmp/strategy-bundle-example/metadata.json",
+        "sha256": "e96cfb3737f2d4e526ff99dc25ee73ef05a966c15989ffe79c12ae450e51cba6",
+        "bytes": 273
+      },
+      {
+        "name": "manifest.json",
+        "path": "/tmp/strategy-bundle-example/manifest.json",
+        "sha256": "6fffeeedbfeaf7e8c1ae085a93c7c0f46ef1c3ecc6fa67b5fd3543ee42efe78b",
+        "bytes": 486
+      }
+    ],
+    "manifest": {
+      "schemaVersion": "strategy-flow-bundle/0.1",
+      "designSchemaVersion": "strategy-flow-input/0.9",
+      "designerVersion": "1.14.0",
+      "bundledAt": "2026-12-17T14:30:00.000Z",
+      "files": [
+        {
+          "name": "design.json",
+          "sha256": "1982c6fafdb4ae0f14f5e599bd6cb2e25ea4e5700a9b43280822bce382553908",
+          "bytes": 7480
+        },
+        {
+          "name": "metadata.json",
+          "sha256": "e96cfb3737f2d4e526ff99dc25ee73ef05a966c15989ffe79c12ae450e51cba6",
+          "bytes": 273
+        }
+      ]
+    }
+  },
+  "errors": []
+}

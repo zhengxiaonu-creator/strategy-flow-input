@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ebscn.local/strategy-flow-input/bundle-manifest/0.1/schema.json",
+  "title": "Strategy Flow Bundle Manifest",
+  "description": "Manifest written by `strategy-flow-input export-bundle` to `<out>/manifest.json`. It records the sha256 and byte length of the two design files so a consumer can verify a bundle before importing it; the manifest never records its own hash. `bundledAt` is the only field that may differ between two bundles of the same input.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "designSchemaVersion", "designerVersion", "bundledAt", "files"],
+  "properties": {
+    "schemaVersion": {
+      "const": "strategy-flow-bundle/0.1",
+      "description": "Manifest contract version. Independent of the design contract carried by design.json."
+    },
+    "designSchemaVersion": {
+      "type": "string",
+      "pattern": "^strategy-flow-input/[0-9]+\\.[0-9]+$",
+      "description": "schemaVersion declared by design.json; the contract the bundle was validated under."
+    },
+    "designerVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "strategy-flow-input package version that produced the bundle."
+    },
+    "bundledAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp. The only field allowed to change when the same input is bundled twice."
+    },
+    "files": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "Exactly design.json and metadata.json, in that order. manifest.json is not self-referential.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "sha256", "bytes"],
+        "properties": {
+          "name": {
+            "enum": ["design.json", "metadata.json"]
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "sha256 of the file bytes as copied into the bundle (lowercase hex)."
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "allOf": [
+        {
+          "contains": {
+            "properties": {
+              "name": {
+                "const": "design.json"
+              }
+            }
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "name": {
+                "const": "metadata.json"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

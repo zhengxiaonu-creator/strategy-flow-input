@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {isDeepStrictEqual} = require("node:util");
 const {spawnSync} = require("node:child_process");
+const crypto = require("node:crypto");
 
 const root = path.resolve(__dirname, "..");
 const required = [
@@ -44,6 +45,16 @@ const required = [
   "examples/contracts/agent/response-generate-draft-ok.example.json",
   "examples/contracts/agent/response-export-draft-ok.example.json",
   "examples/contracts/agent/response-confirm-draft-error.example.json",
+  "contracts/strategy-flow-input-cli-errors-0.1.json",
+  "contracts/strategy-flow-input-bundle-manifest-0.1.schema.json",
+  "contracts/strategy-flow-input-cli-validate-0.1.schema.json",
+  "contracts/strategy-flow-input-cli-export-bundle-0.1.schema.json",
+  "examples/contracts/cli/bundle-manifest.example.json",
+  "examples/contracts/cli/validate-ok.example.json",
+  "examples/contracts/cli/validate-error.example.json",
+  "examples/contracts/cli/export-bundle-ok.example.json",
+  "examples/contracts/cli/export-bundle-error-input-invalid.example.json",
+  "examples/contracts/cli/export-bundle-error-out-dir.example.json",
   "index.html",
   "package.json",
   "CHANGELOG.md",
@@ -121,7 +132,7 @@ for (const relativePath of required.filter(item => item.startsWith("skills/"))) 
   assert(!/\b(TODO|FIXME|PLACEHOLDER)\b/.test(fs.readFileSync(path.join(root, relativePath), "utf8")), `Agent skill contains unfinished marker: ${relativePath}`);
 }
 
-for (const script of ["app.js", "bin/strategy-flow-input.js", "contracts/strategy-taxonomy-2026-09.js", "contracts/strategy-taxonomy-2026-10.js", "scripts/test.js"]) {
+for (const script of ["app.js", "bin/strategy-flow-input.js", "bin/strategy-flow-input-cli.js", "contracts/strategy-taxonomy-2026-09.js", "contracts/strategy-taxonomy-2026-10.js", "scripts/test.js"]) {
   const result = spawnSync(process.execPath, ["--check", path.join(root, script)], {stdio: "inherit"});
   assert(result.status === 0, `Syntax check failed: ${script}`);
 }
@@ -166,6 +177,16 @@ for (const relativePath of [
   "examples/contracts/agent/strategy-draft.example.json",
   "examples/contracts/agent/response-generate-draft-ok.example.json",
   "examples/contracts/agent/response-confirm-draft-error.example.json",
+  "contracts/strategy-flow-input-cli-errors-0.1.json",
+  "contracts/strategy-flow-input-bundle-manifest-0.1.schema.json",
+  "contracts/strategy-flow-input-cli-validate-0.1.schema.json",
+  "contracts/strategy-flow-input-cli-export-bundle-0.1.schema.json",
+  "examples/contracts/cli/bundle-manifest.example.json",
+  "examples/contracts/cli/validate-ok.example.json",
+  "examples/contracts/cli/validate-error.example.json",
+  "examples/contracts/cli/export-bundle-ok.example.json",
+  "examples/contracts/cli/export-bundle-error-input-invalid.example.json",
+  "examples/contracts/cli/export-bundle-error-out-dir.example.json",
   "schema/strategy-flow-input.schema.json",
   "schema/strategy-flow-input-0.2.schema.json",
   "schema/strategy-flow-input-0.1.schema.json",
@@ -1402,5 +1423,233 @@ assert(indexHtml.includes("openRegistrationDrawerBtn"), "Registration configurat
 for (const handle of ["left", "right", "bottom"]) {
   assert(indexHtml.includes(`data-panel-resizer="${handle}"`), `Missing resizable panel handle: ${handle}`);
 }
+
+// strategy-flow-input-cli/0.1: validate --json / export-bundle envelopes, the
+// bundle manifest, and the E_BUNDLE_* error registry. Examples are checked
+// against their schemas with a small local validator, then the real
+// subcommands run through spawnSync so the test sees exactly what an agent
+// sees on stdout.
+const cliValidateSchema = readJson("contracts/strategy-flow-input-cli-validate-0.1.schema.json");
+const cliExportSchema = readJson("contracts/strategy-flow-input-cli-export-bundle-0.1.schema.json");
+const cliManifestSchema = readJson("contracts/strategy-flow-input-bundle-manifest-0.1.schema.json");
+const cliErrorRegistry = readJson("contracts/strategy-flow-input-cli-errors-0.1.json");
+
+function assertSchema(value, schema, label, rootSchema = schema) {
+  if (schema === false) throw new Error(`${label}: must be absent`);
+  if (schema === true) return;
+  if (schema.$ref) {
+    assert(schema.$ref.startsWith("#/"), `${label}: unsupported $ref ${schema.$ref}`);
+    const target = schema.$ref.slice(2).split("/").reduce((node, key) => node?.[key.replace(/~1/g, "/").replace(/~0/g, "~")], rootSchema);
+    assert(target !== undefined, `${label}: unresolved $ref ${schema.$ref}`);
+    return assertSchema(value, target, label, rootSchema);
+  }
+  if (schema.type) {
+    const expected = Array.isArray(schema.type) ? schema.type : [schema.type];
+    const actual = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
+    assert(expected.some(type => (type === "integer" ? Number.isInteger(value) : type === actual)), `${label}: expected type ${expected.join("|")}, got ${actual}`);
+  }
+  if (schema.const !== undefined) assert(isDeepStrictEqual(value, schema.const), `${label}: expected const ${JSON.stringify(schema.const)}, got ${JSON.stringify(value)}`);
+  if (schema.enum) assert(schema.enum.some(item => isDeepStrictEqual(item, value)), `${label}: ${JSON.stringify(value)} is not one of ${JSON.stringify(schema.enum)}`);
+  if (schema.pattern && typeof value === "string") assert(new RegExp(schema.pattern, "u").test(value), `${label}: ${JSON.stringify(value)} does not match ${schema.pattern}`);
+  if (schema.minLength !== undefined && typeof value === "string") assert(value.length >= schema.minLength, `${label}: shorter than ${schema.minLength}`);
+  if (schema.minimum !== undefined && typeof value === "number") assert(value >= schema.minimum, `${label}: below ${schema.minimum}`);
+  if (schema.format === "date-time" && typeof value === "string") assert(!Number.isNaN(Date.parse(value)), `${label}: not an ISO date-time: ${value}`);
+  for (const subSchema of schema.allOf ?? []) assertSchema(value, subSchema, label, rootSchema);
+  if (schema.if) {
+    let matches = true;
+    try {
+      assertSchema(value, schema.if, label, rootSchema);
+    } catch (_) {
+      matches = false;
+    }
+    if (matches && schema.then) assertSchema(value, schema.then, label, rootSchema);
+    if (!matches && schema.else) assertSchema(value, schema.else, label, rootSchema);
+  }
+  if (Array.isArray(value)) {
+    if (schema.items) value.forEach((item, index) => assertSchema(item, schema.items, `${label}[${index}]`, rootSchema));
+    if (schema.minItems !== undefined) assert(value.length >= schema.minItems, `${label}: fewer than ${schema.minItems} items`);
+    if (schema.maxItems !== undefined) assert(value.length <= schema.maxItems, `${label}: more than ${schema.maxItems} items`);
+    if (schema.contains) assert(value.some(item => {
+      try {
+        assertSchema(item, schema.contains, label, rootSchema);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }), `${label}: no item matches contains ${JSON.stringify(schema.contains)}`);
+    return;
+  }
+  if (value !== null && typeof value === "object") {
+    for (const key of schema.required ?? []) assert(key in value, `${label}: missing required ${key}`);
+    for (const [key, subSchema] of Object.entries(schema.properties ?? {})) {
+      if (key in value) assertSchema(value[key], subSchema, `${label}.${key}`, rootSchema);
+    }
+    if (schema.additionalProperties === false) {
+      for (const key of Object.keys(value)) assert(Object.hasOwn(schema.properties ?? {}, key), `${label}: unexpected property ${key}`);
+    }
+  }
+}
+
+assert(cliErrorRegistry.schemaVersion === "strategy-flow-input-cli-errors/0.1", "CLI error registry version contract failed");
+assert(isDeepStrictEqual(cliErrorRegistry.errors.map(entry => entry.code), ["E_BUNDLE_INPUT_MISSING", "E_BUNDLE_INPUT_INVALID", "E_BUNDLE_OUT_DIR_INVALID"]), "CLI error registry must define exactly the three bundle codes");
+for (const entry of cliErrorRegistry.errors) {
+  assert(entry.exitCode === 1 && entry.retryable === false, `Bundle error code must exit 1 and not be retryable: ${entry.code}`);
+  assert(["input", "output"].includes(entry.stage) && entry.description.length > 0, `Invalid bundle error registry entry: ${entry.code}`);
+}
+
+for (const [fileName, schema] of [
+  ["validate-ok.example.json", cliValidateSchema],
+  ["validate-error.example.json", cliValidateSchema],
+  ["export-bundle-ok.example.json", cliExportSchema],
+  ["export-bundle-error-input-invalid.example.json", cliExportSchema],
+  ["export-bundle-error-out-dir.example.json", cliExportSchema],
+  ["bundle-manifest.example.json", cliManifestSchema],
+]) {
+  assertSchema(readJson(`examples/contracts/cli/${fileName}`), schema, fileName);
+}
+
+const badValidateEnvelope = readJson("examples/contracts/cli/validate-error.example.json");
+badValidateEnvelope.valid = true;
+let rejectedBadEnvelope = false;
+try {
+  assertSchema(badValidateEnvelope, cliValidateSchema, "validate-error.example.json");
+} catch (_) {
+  rejectedBadEnvelope = true;
+}
+assert(rejectedBadEnvelope, "Schema validator must reject status=error with valid=true");
+
+const manifestExample = readJson("examples/contracts/cli/bundle-manifest.example.json");
+const manifestExampleSources = {
+  "design.json": "examples/contracts/strategy-flow-input-0.9-no-track.json",
+  "metadata.json": "examples/contracts/strategy-flow-registration-metadata-2.0.json",
+};
+for (const entry of manifestExample.files) {
+  const bytes = fs.readFileSync(path.join(root, manifestExampleSources[entry.name]));
+  assert(entry.sha256 === crypto.createHash("sha256").update(bytes).digest("hex") && entry.bytes === bytes.length, `Manifest example hash is stale for ${entry.name}`);
+}
+assert(manifestExample.designerVersion === packageJson.version, "Manifest example must name the shipped designer version");
+assert(isDeepStrictEqual(readJson("examples/contracts/cli/export-bundle-ok.example.json").bundle.manifest, manifestExample), "export-bundle example must embed the same manifest as bundle-manifest.example.json");
+
+const cliBin = path.join(root, "bin/strategy-flow-input.js");
+const cliTmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "strategy-flow-cli-test-"));
+function runCli(args) {
+  const result = spawnSync(process.execPath, [cliBin, ...args], {encoding: "utf8"});
+  let envelope;
+  try {
+    envelope = JSON.parse(result.stdout);
+  } catch (_) {
+    throw new Error(`CLI stdout is not a JSON envelope (exit ${result.status}): ${result.stdout}\n${result.stderr}`);
+  }
+  return {envelope, status: result.status, stderr: result.stderr};
+}
+const cliDesignPath = path.join(root, "examples/contracts/strategy-flow-input-0.9-no-track.json");
+const cliMetadataPath = path.join(root, "examples/contracts/strategy-flow-registration-metadata-2.0.json");
+const cliInvalidDesignPath = path.join(cliTmp, "invalid-design.json");
+const cliInvalidDesign = readJson("examples/contracts/strategy-flow-input-0.9-no-track.json");
+cliInvalidDesign.strategy.owner = "";
+fs.writeFileSync(cliInvalidDesignPath, `${JSON.stringify(cliInvalidDesign, null, 2)}\n`);
+
+assert(help.stdout.includes("validate <design.json>") && help.stdout.includes("export-bundle"), "CLI help must document the bundle subcommands");
+
+const validateOk = runCli(["validate", cliDesignPath, "--metadata", cliMetadataPath, "--json"]);
+assert(validateOk.status === 0, `validate must exit 0 on a valid pair: ${validateOk.stderr}`);
+assertSchema(validateOk.envelope, cliValidateSchema, "validate ok envelope");
+assert(validateOk.envelope.status === "ok" && validateOk.envelope.valid === true, "validate must report ok/true for a valid pair");
+assert(validateOk.envelope.designSchemaVersion === "strategy-flow-input/0.9", "validate must echo the declared design version");
+assert(validateOk.envelope.errors.length === 0, "validate must not report errors for a valid pair");
+assert(validateOk.envelope.hash === crypto.createHash("sha256").update(fs.readFileSync(cliDesignPath)).digest("hex"), "validate hash must be the sha256 of the design bytes");
+
+const validateDesignOnly = runCli(["validate", cliDesignPath, "--json"]);
+assert(validateDesignOnly.status === 0 && validateDesignOnly.envelope.status === "ok" && validateDesignOnly.envelope.valid === true, "validate without --metadata must not report metadata gaps");
+
+const validateInvalid = runCli(["validate", cliInvalidDesignPath, "--json"]);
+assert(validateInvalid.status === 1, "validate must exit 1 on an invalid design");
+assertSchema(validateInvalid.envelope, cliValidateSchema, "validate error envelope");
+assert(validateInvalid.envelope.status === "error" && validateInvalid.envelope.valid === false, "validate must report error/false for an invalid design");
+assert(validateInvalid.envelope.errors.some(error => error.code === "STRATEGY_FIELD_REQUIRED" && error.path === "strategy.owner"), "validate must surface the designer error code");
+
+const validateMissingMetadata = runCli(["validate", cliDesignPath, "--metadata", path.join(cliTmp, "missing-metadata.json"), "--json"]);
+assert(validateMissingMetadata.status === 1 && validateMissingMetadata.envelope.errors[0]?.code === "E_BUNDLE_INPUT_MISSING", "validate must report E_BUNDLE_INPUT_MISSING for a missing metadata file");
+
+const validateMissing = runCli(["validate", path.join(cliTmp, "missing.json"), "--json"]);
+assert(validateMissing.status === 1 && validateMissing.envelope.errors[0]?.code === "E_BUNDLE_INPUT_MISSING", "validate must report E_BUNDLE_INPUT_MISSING for a missing file");
+assertSchema(validateMissing.envelope, cliValidateSchema, "validate missing envelope");
+
+const cliBadJsonPath = path.join(cliTmp, "bad.json");
+fs.writeFileSync(cliBadJsonPath, "{not json");
+const validateBadJson = runCli(["validate", cliBadJsonPath, "--json"]);
+assert(validateBadJson.status === 1 && validateBadJson.envelope.errors[0]?.code === "E_BUNDLE_INPUT_INVALID", "validate must report E_BUNDLE_INPUT_INVALID for unparseable JSON");
+assertSchema(validateBadJson.envelope, cliValidateSchema, "validate bad-json envelope");
+
+const cliOutA = path.join(cliTmp, "bundle-a");
+const exportOk = runCli(["export-bundle", "--design", cliDesignPath, "--metadata", cliMetadataPath, "--out", cliOutA]);
+assert(exportOk.status === 0, `export-bundle must exit 0 on a valid pair: ${exportOk.stderr}`);
+assertSchema(exportOk.envelope, cliExportSchema, "export-bundle ok envelope");
+assertSchema(exportOk.envelope.bundle.manifest, cliManifestSchema, "export-bundle manifest");
+for (const name of ["design.json", "metadata.json", "manifest.json"]) {
+  assert(fs.existsSync(path.join(cliOutA, name)), `export-bundle must write ${name}`);
+}
+for (const file of exportOk.envelope.bundle.files) {
+  const bytes = fs.readFileSync(file.path);
+  assert(file.sha256 === crypto.createHash("sha256").update(bytes).digest("hex"), `Envelope hash mismatch for ${file.name}`);
+  assert(file.bytes === bytes.length, `Envelope byte count mismatch for ${file.name}`);
+}
+for (const entry of exportOk.envelope.bundle.manifest.files) {
+  const bytes = fs.readFileSync(path.join(cliOutA, entry.name));
+  assert(entry.sha256 === crypto.createHash("sha256").update(bytes).digest("hex") && entry.bytes === bytes.length, `Manifest hash mismatch for ${entry.name}`);
+}
+assert(fs.readFileSync(path.join(cliOutA, "design.json")).equals(fs.readFileSync(cliDesignPath)), "design.json must be a byte-for-byte copy");
+assert(fs.readFileSync(path.join(cliOutA, "metadata.json")).equals(fs.readFileSync(cliMetadataPath)), "metadata.json must be a byte-for-byte copy");
+assert(exportOk.envelope.bundle.manifest.designerVersion === packageJson.version, "Manifest must record the shipped designer version");
+assert(!Number.isNaN(Date.parse(exportOk.envelope.bundle.manifest.bundledAt)), "Manifest bundledAt must be an ISO timestamp");
+
+const cliOutB = path.join(cliTmp, "bundle-b");
+const exportAgain = runCli(["export-bundle", "--design", cliDesignPath, "--metadata", cliMetadataPath, "--out", cliOutB]);
+assert(exportAgain.status === 0, `Second export-bundle must succeed: ${exportAgain.stderr}`);
+const manifestWithoutTimeA = {...exportOk.envelope.bundle.manifest};
+const manifestWithoutTimeB = {...exportAgain.envelope.bundle.manifest};
+delete manifestWithoutTimeA.bundledAt;
+delete manifestWithoutTimeB.bundledAt;
+assert(isDeepStrictEqual(manifestWithoutTimeA, manifestWithoutTimeB), "Manifests must be identical apart from bundledAt");
+
+const exportMissingInput = runCli(["export-bundle", "--design", path.join(cliTmp, "missing.json"), "--metadata", cliMetadataPath, "--out", path.join(cliTmp, "unused-a")]);
+assert(exportMissingInput.status === 1 && exportMissingInput.envelope.errors[0]?.code === "E_BUNDLE_INPUT_MISSING", "export-bundle must report E_BUNDLE_INPUT_MISSING for a missing design");
+assertSchema(exportMissingInput.envelope, cliExportSchema, "export-bundle missing envelope");
+
+const cliUnusedB = path.join(cliTmp, "unused-b");
+const exportInvalidInput = runCli(["export-bundle", "--design", cliInvalidDesignPath, "--metadata", cliMetadataPath, "--out", cliUnusedB]);
+assert(exportInvalidInput.status === 1 && exportInvalidInput.envelope.errors[0]?.code === "E_BUNDLE_INPUT_INVALID", "export-bundle must report E_BUNDLE_INPUT_INVALID when validation fails");
+assert(exportInvalidInput.envelope.errors.some(error => error.code === "STRATEGY_FIELD_REQUIRED"), "export-bundle must keep the designer issues after E_BUNDLE_INPUT_INVALID");
+assertSchema(exportInvalidInput.envelope, cliExportSchema, "export-bundle invalid envelope");
+assert(!fs.existsSync(cliUnusedB), "export-bundle must not create the out dir when validation fails");
+
+const cliEmptyOut = path.join(cliTmp, "empty-out");
+fs.mkdirSync(cliEmptyOut);
+const exportEmpty = runCli(["export-bundle", "--design", cliDesignPath, "--metadata", cliMetadataPath, "--out", cliEmptyOut]);
+assert(exportEmpty.status === 0, `export-bundle must accept an existing empty dir: ${exportEmpty.stderr}`);
+
+const cliNonEmpty = path.join(cliTmp, "non-empty");
+fs.mkdirSync(cliNonEmpty);
+fs.writeFileSync(path.join(cliNonEmpty, "keep.txt"), "keep");
+const exportNonEmpty = runCli(["export-bundle", "--design", cliDesignPath, "--metadata", cliMetadataPath, "--out", cliNonEmpty]);
+assert(exportNonEmpty.status === 1 && exportNonEmpty.envelope.errors[0]?.code === "E_BUNDLE_OUT_DIR_INVALID", "export-bundle must report E_BUNDLE_OUT_DIR_INVALID for a non-empty dir");
+assertSchema(exportNonEmpty.envelope, cliExportSchema, "export-bundle non-empty envelope");
+
+const cliFileOut = path.join(cliTmp, "not-a-dir");
+fs.writeFileSync(cliFileOut, "not a directory");
+const exportFileOut = runCli(["export-bundle", "--design", cliDesignPath, "--metadata", cliMetadataPath, "--out", cliFileOut]);
+assert(exportFileOut.status === 1 && exportFileOut.envelope.errors[0]?.code === "E_BUNDLE_OUT_DIR_INVALID", "export-bundle must report E_BUNDLE_OUT_DIR_INVALID when --out is a file");
+
+const cliReadOnly = path.join(cliTmp, "read-only");
+fs.mkdirSync(cliReadOnly);
+fs.chmodSync(cliReadOnly, 0o500);
+const exportReadOnly = runCli(["export-bundle", "--design", cliDesignPath, "--metadata", cliMetadataPath, "--out", cliReadOnly]);
+fs.chmodSync(cliReadOnly, 0o700);
+assert(exportReadOnly.status === 1 && exportReadOnly.envelope.errors[0]?.code === "E_BUNDLE_OUT_DIR_INVALID", "export-bundle must report E_BUNDLE_OUT_DIR_INVALID for an unwritable dir");
+assertSchema(exportReadOnly.envelope, cliExportSchema, "export-bundle read-only envelope");
+
+const exportNoOut = runCli(["export-bundle", "--design", cliDesignPath, "--metadata", cliMetadataPath]);
+assert(exportNoOut.status === 1 && exportNoOut.envelope.errors[0]?.code === "E_BUNDLE_OUT_DIR_INVALID", "export-bundle must report E_BUNDLE_OUT_DIR_INVALID when --out is missing");
+assertSchema(exportNoOut.envelope, cliExportSchema, "export-bundle no-out envelope");
 
 console.log("strategy-flow-input package checks passed.");

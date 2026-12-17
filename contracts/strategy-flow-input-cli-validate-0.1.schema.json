@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ebscn.local/strategy-flow-input/cli/validate/0.1/schema.json",
+  "title": "Strategy Flow Input CLI Validate Envelope",
+  "description": "stdout of `strategy-flow-input validate <design.json> [--metadata <path>] --json`: exactly one JSON object, no other output. exit 0 when the input is valid, 1 otherwise. Validation runs the editor's own validateDocument; when --metadata is omitted, registrationMetadata errors are not reported because they belong to the metadata file, not to the design file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "command", "status", "valid", "designSchemaVersion", "errors", "warnings", "hash"],
+  "properties": {
+    "schemaVersion": {
+      "const": "strategy-flow-input-cli/0.1",
+      "description": "CLI envelope protocol version. Not the design contract version."
+    },
+    "command": {
+      "const": "validate"
+    },
+    "status": {
+      "enum": ["ok", "error"]
+    },
+    "valid": {
+      "type": "boolean"
+    },
+    "designSchemaVersion": {
+      "type": ["string", "null"],
+      "pattern": "^strategy-flow-input/[0-9]+\\.[0-9]+$",
+      "description": "schemaVersion declared by design.json; null when the file is missing, unreadable, or declares no recognisable version."
+    },
+    "errors": {
+      "description": "Designer validation errors, or a single E_BUNDLE_INPUT_MISSING / E_BUNDLE_INPUT_INVALID entry when the file itself cannot be read.",
+      "$ref": "#/$defs/issues"
+    },
+    "warnings": {
+      "$ref": "#/$defs/issues"
+    },
+    "hash": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "sha256 of the design.json bytes as read from disk; null when the file could not be read."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "valid": {
+            "const": true
+          },
+          "errors": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "error"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "valid": {
+            "const": false
+          },
+          "errors": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string",
+          "description": "JSON path of the offending field; omitted for file-level errors."
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/issue"
+      }
+    }
+  }
+}

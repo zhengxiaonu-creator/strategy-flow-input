@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ebscn.local/strategy-flow-input/cli/export-bundle/0.1/schema.json",
+  "title": "Strategy Flow Input CLI Export Bundle Envelope",
+  "description": "stdout of `strategy-flow-input export-bundle --design <path> --metadata <path> --out <dir>`: exactly one JSON object, no other output. exit 0 when the three files were written, 1 otherwise. On failure `bundle` is absent and `errors` carries the E_BUNDLE_* code first, followed by the designer issues that caused E_BUNDLE_INPUT_INVALID.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "command", "status", "errors"],
+  "properties": {
+    "schemaVersion": {
+      "const": "strategy-flow-input-cli/0.1"
+    },
+    "command": {
+      "const": "export-bundle"
+    },
+    "status": {
+      "enum": ["ok", "error"]
+    },
+    "bundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dir", "files", "manifest"],
+      "properties": {
+        "dir": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Absolute path of the bundle directory."
+        },
+        "files": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "All three bundle files, including manifest.json (the envelope may hash the manifest because it is written after the manifest is serialised).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "path", "sha256", "bytes"],
+            "properties": {
+              "name": {
+                "enum": ["design.json", "metadata.json", "manifest.json"]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "allOf": [
+            {
+              "contains": {
+                "properties": {
+                  "name": {
+                    "const": "design.json"
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "properties": {
+                  "name": {
+                    "const": "metadata.json"
+                  }
+                }
+              }
+            },
+            {
+              "contains": {
+                "properties": {
+                  "name": {
+                    "const": "manifest.json"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "manifest": {
+          "type": "object",
+          "description": "The parsed contents of manifest.json; its shape is owned by strategy-flow-bundle-manifest/0.1 (contracts/strategy-flow-input-bundle-manifest-0.1.schema.json)."
+        }
+      }
+    },
+    "errors": {
+      "description": "On failure: the E_BUNDLE_* code first, then the designer issues that made the input invalid.",
+      "$ref": "#/$defs/issues"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        }
+      },
+      "then": {
+        "required": ["bundle"],
+        "properties": {
+          "errors": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "error"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "bundle": false,
+          "errors": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string"
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/issue"
+      }
+    }
+  }
+}
