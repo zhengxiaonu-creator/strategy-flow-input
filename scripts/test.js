@@ -1609,8 +1609,12 @@ assert(isDeepStrictEqual(readJson("examples/contracts/cli/export-bundle-ok.examp
 
 const cliBin = path.join(root, "bin/strategy-flow-input.js");
 const cliTmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "strategy-flow-cli-test-"));
-function runCli(args) {
+function runCliRaw(args) {
   const result = spawnSync(process.execPath, [cliBin, ...args], {encoding: "utf8"});
+  return {stdout: result.stdout, stderr: result.stderr, status: result.status};
+}
+function runCli(args) {
+  const result = runCliRaw(args);
   let envelope;
   try {
     envelope = JSON.parse(result.stdout);
@@ -1725,8 +1729,21 @@ fs.chmodSync(cliReadOnly, 0o700);
 assert(exportReadOnly.status === 1 && exportReadOnly.envelope.errors[0]?.code === "E_BUNDLE_OUT_DIR_INVALID", "export-bundle must report E_BUNDLE_OUT_DIR_INVALID for an unwritable dir");
 assertSchema(exportReadOnly.envelope, cliExportSchema, "export-bundle read-only envelope");
 
-const exportNoOut = runCli(["export-bundle", "--design", cliDesignPath, "--metadata", cliMetadataPath]);
-assert(exportNoOut.status === 1 && exportNoOut.envelope.errors[0]?.code === "E_BUNDLE_OUT_DIR_INVALID", "export-bundle must report E_BUNDLE_OUT_DIR_INVALID when --out is missing");
-assertSchema(exportNoOut.envelope, cliExportSchema, "export-bundle no-out envelope");
+// Missing required flags are a usage error, not a bundle protocol error:
+// stderr carries the usage text, exit code is 2, and stdout has no envelope.
+const cliUnusedC = path.join(cliTmp, "unused-c");
+for (const [args, missing] of [
+  [["export-bundle", "--metadata", cliMetadataPath, "--out", cliUnusedC], "--design"],
+  [["export-bundle", "--design", cliDesignPath, "--out", cliUnusedC], "--metadata"],
+  [["export-bundle", "--design", cliDesignPath, "--metadata", cliMetadataPath], "--out"],
+  [["export-bundle", "--design", cliDesignPath, "--metadata", cliMetadataPath, "--out"], "--out"],
+]) {
+  const usage = runCliRaw(args);
+  assert(usage.status === 2, `export-bundle must exit 2 when ${missing} is missing: ${usage.stderr}`);
+  assert(usage.stdout === "", `export-bundle must not print a JSON envelope when ${missing} is missing: ${usage.stdout}`);
+  assert(usage.stderr.includes("Usage: strategy-flow-input"), `export-bundle must print usage on stderr when ${missing} is missing: ${usage.stderr}`);
+  assert(usage.stderr.includes(missing), `export-bundle must name the missing ${missing} flag: ${usage.stderr}`);
+}
+assert(!fs.existsSync(cliUnusedC), "export-bundle must not create the out dir on a usage error");
 
 console.log("strategy-flow-input package checks passed.");

@@ -53,14 +53,14 @@ CLI 选项：
 --help          查看帮助
 ```
 
-CLI 子命令（不开浏览器、零新依赖，stdout 为 JSON 信封，exit 0 成功 / 1 失败）：
+CLI 子命令（不开浏览器、零新依赖，stdout 为 JSON 信封，exit 0 成功 / 1 失败 / 2 用法错误）：
 
 ```bash
 strategy-flow-input validate <design.json> [--metadata <path>] --json
 strategy-flow-input export-bundle --design <path> --metadata <path> --out <dir>
 ```
 
-`--json` 可省略：两个子命令的 stdout 始终是 JSON。
+`--json` 可省略：两个子命令的 stdout 始终是 JSON。缺 `--design` / `--metadata` / `--out` 任一必需参数属于用法错误：stderr 打用法、exit 2、不出 JSON 信封。
 
 `package.json` 中 `private: true` 只用于防止误发布到 npm registry，不影响从 GitHub 安装。
 
@@ -74,7 +74,7 @@ strategy-flow-input export-bundle --design <path> --metadata <path> --out <dir>
 - 设计器另有两个纯 Node 子命令，不开浏览器、不写 case / registry：
   - `strategy-flow-input validate <design.json> [--metadata <path>] --json`：复用编辑器同一个 `validateDocument`，stdout 为 `strategy-flow-input-cli/0.1` 信封（`status` / `valid` / `designSchemaVersion` / `errors[]` / `warnings[]` / `hash`）；不传 `--metadata` 时不检查注册元数据。
   - `strategy-flow-input export-bundle --design <path> --metadata <path> --out <dir>`：把浏览器下载的两个 JSON 打成三件套目录（`design.json` + `metadata.json` + `manifest.json`）；manifest 记录两个输入文件的 sha256 / 字节数、设计器版本与 `bundledAt`，同一输入重复打包除 `bundledAt` 外逐字节一致。输出目录必须不存在或为空。
-  - 错误码：`E_BUNDLE_INPUT_MISSING`（输入缺失）、`E_BUNDLE_INPUT_INVALID`（校验不过）、`E_BUNDLE_OUT_DIR_INVALID`（目录非空 / 不可写）；契约见 `contracts/strategy-flow-input-cli-*-0.1.schema.json` 与 `contracts/strategy-flow-input-bundle-manifest-0.1.schema.json`，示例见 `examples/contracts/cli/`。
+  - 错误码：`E_BUNDLE_INPUT_MISSING`（输入文件缺失 / 不可读）、`E_BUNDLE_INPUT_INVALID`（校验不过）、`E_BUNDLE_OUT_DIR_INVALID`（目录非空 / 不可写）；缺 `--design` / `--metadata` / `--out` 属于用法错误（stderr 打用法、exit 2、不出信封）。契约见 `contracts/strategy-flow-input-cli-*-0.1.schema.json` 与 `contracts/strategy-flow-input-bundle-manifest-0.1.schema.json`，示例见 `examples/contracts/cli/`。
 
 ## 打开方式
 

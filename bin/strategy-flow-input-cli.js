@@ -26,6 +26,16 @@ class CliError extends Error {
   }
 }
 
+// Usage errors are not part of the bundle protocol: a caller that invokes the
+// command wrong must not parse a JSON envelope. bin/strategy-flow-input.js
+// prints the usage text to stderr and exits 2, matching the no-subcommand CLI.
+class CliUsageError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "CliUsageError";
+  }
+}
+
 function parseArguments(argv) {
   const positional = [];
   const flags = {};
@@ -39,10 +49,7 @@ function parseArguments(argv) {
     if (valueFlags.has(argument)) {
       const value = argv[index + 1];
       if (value === undefined || value === "" || value.startsWith("--")) {
-        throw new CliError(
-          argument === "--out" ? "E_BUNDLE_OUT_DIR_INVALID" : "E_BUNDLE_INPUT_MISSING",
-          `${argument} 缺少路径参数`,
-        );
+        throw new CliUsageError(`${argument} 缺少路径参数`);
       }
       flags[argument.slice(2)] = value;
       index += 1;
@@ -161,9 +168,10 @@ function runExportBundle(argv) {
   if (positional.length) {
     throw new CliError("E_BUNDLE_INPUT_INVALID", `export-bundle 不接受位置参数：${positional.join(" ")}`);
   }
-  if (!flags.design) throw new CliError("E_BUNDLE_INPUT_MISSING", "export-bundle 需要 --design <path>");
-  if (!flags.metadata) throw new CliError("E_BUNDLE_INPUT_MISSING", "export-bundle 需要 --metadata <path>");
-  if (!flags.out) throw new CliError("E_BUNDLE_OUT_DIR_INVALID", "export-bundle 需要 --out <dir>");
+  const missingFlags = ["--design", "--metadata", "--out"].filter(flag => !flags[flag.slice(2)]);
+  if (missingFlags.length) {
+    throw new CliUsageError(`export-bundle 缺少必需参数：${missingFlags.join(" ")}`);
+  }
 
   const design = readInput(flags.design, "设计");
   const metadata = readInput(flags.metadata, "元数据");
@@ -245,6 +253,7 @@ function run(subcommand, argv) {
     if (subcommand === "validate") return runValidate(argv);
     if (subcommand === "export-bundle") return runExportBundle(argv);
   } catch (error) {
+    if (error instanceof CliUsageError) return {usageError: error.message, exitCode: 2};
     if (error instanceof CliError) return {envelope: errorEnvelope(subcommand, error), exitCode: 1};
     throw error;
   }

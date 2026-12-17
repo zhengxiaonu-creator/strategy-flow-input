@@ -10,25 +10,7 @@ const {version} = require("../package.json");
 const args = process.argv.slice(2);
 const subcommand = args[0];
 
-if (subcommand === "validate" || subcommand === "export-bundle") {
-  // Bundle-protocol subcommands never start the static server. They print one
-  // JSON envelope and exit 0/1; see contracts/strategy-flow-input-cli-*.
-  const {run} = require("./strategy-flow-input-cli");
-  const result = run(subcommand, args.slice(1));
-  process.stdout.write(`${JSON.stringify(result.envelope, null, 2)}\n`);
-  process.exit(result.exitCode);
-}
-
-const options = {
-  host: process.env.HOST || "127.0.0.1",
-  port: Number(process.env.PORT || 4173),
-  open: false,
-};
-
-for (let index = 0; index < args.length; index += 1) {
-  const argument = args[index];
-  if (argument === "--help" || argument === "-h") {
-    console.log(`Usage: strategy-flow-input [options]
+const USAGE = `Usage: strategy-flow-input [options]
        strategy-flow-input validate <design.json> [--metadata <path>] --json
        strategy-flow-input export-bundle --design <path> --metadata <path> --out <dir>
 
@@ -45,7 +27,32 @@ Subcommands:
 Environment:
   HOST            Default listen host
   PORT            Default listen port
-`);
+`;
+
+if (subcommand === "validate" || subcommand === "export-bundle") {
+  // Bundle-protocol subcommands never start the static server. They print one
+  // JSON envelope and exit 0/1; see contracts/strategy-flow-input-cli-*.
+  const {run} = require("./strategy-flow-input-cli");
+  const result = run(subcommand, args.slice(1));
+  if (result.usageError) {
+    console.error(result.usageError);
+    console.error(USAGE);
+    process.exit(2);
+  }
+  process.stdout.write(`${JSON.stringify(result.envelope, null, 2)}\n`);
+  process.exit(result.exitCode);
+}
+
+const options = {
+  host: process.env.HOST || "127.0.0.1",
+  port: Number(process.env.PORT || 4173),
+  open: false,
+};
+
+for (let index = 0; index < args.length; index += 1) {
+  const argument = args[index];
+  if (argument === "--help" || argument === "-h") {
+    console.log(USAGE);
     process.exit(0);
   } else if (argument === "--host") {
     options.host = args[++index];
