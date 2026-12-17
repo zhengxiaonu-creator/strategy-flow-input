@@ -279,6 +279,22 @@ const freshAppend = designer.appendDocuments(designer.defaultDocument(), appendI
 assert(freshAppend.warnings.length === 0, "Appending into an empty draft must not report conflicts");
 assert(freshAppend.document.strategy.strategyName === appendIncoming.strategy.strategyName, "Empty draft must adopt incoming strategy fields");
 
+// Append-import must not lose the incoming design's migration record. A 0.x
+// upload drops display names / derived fields while normalising; those
+// warnings are the only trace of the loss, so they have to survive the merge
+// and stay attributable to the appended design.
+const legacyAppend = readJson("examples/customer-strategy.json");
+const legacyMerge = designer.appendDocuments(appendBase, legacyAppend);
+const legacyAppendReview = designer.validateDocument(legacyMerge.document);
+assert(legacyAppendReview.warnings.some(item => item.code === "MIGRATION_DISPLAY_NAME_DISCARDED"
+  && String(item.path).startsWith("appendDesign:")), "Append must keep incoming migration warnings in validation");
+assert(legacyAppendReview.warnings.some(item => item.code === "MIGRATION_TOUCH_FIELD_DISCARDED"
+  && String(item.path).startsWith("appendDesign:")), "Append must keep every incoming migration warning family");
+assert(legacyMerge.document.migrationAudit.some(item => item.code === "MIGRATION_TRACK_NOT_ENABLED"
+  && String(item.path).startsWith("appendDesign:")), "Append must keep the incoming migration audit entry");
+assert(legacyMerge.document.migrationAudit.some(item => item.code === "MIGRATION_TRACK_NOT_ENABLED"
+  && !String(item.path).startsWith("appendDesign:")), "Append must keep the current draft's migration audit entry");
+
 // Cross-card action copy keeps business content, allocates a fresh internal ID,
 // and drops the edge binding because it belongs to the source card's edges.
 const copyBase = designer.normalizeDocument(readJson("examples/contracts/strategy-flow-input-0.8-no-track.json"));

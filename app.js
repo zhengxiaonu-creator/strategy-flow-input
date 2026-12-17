@@ -888,6 +888,22 @@
       ));
     }
 
+    // A 0.x incoming design loses display names / derived fields / legacy touch
+    // values while normalising. Those migration warnings are the only trace of
+    // that loss, so they must survive the append instead of being replaced by
+    // the current draft's record. The path prefix keeps the source visible and
+    // stops the issue list from focusing a same-index object in the merged doc.
+    const incomingMigrationIssues = incoming.migrationIssues.map(item => ({
+      ...item,
+      message: `追加 Design：${item.message}`,
+      path: `appendDesign:${item.path ?? ""}`,
+    }));
+    const incomingMigrationAudit = incoming.migrationAudit.map(item => ({
+      ...item,
+      message: `追加 Design：${item.message}`,
+      path: `appendDesign:${item.path ?? ""}`,
+    }));
+
     const merged = {
       schemaVersion: SCHEMA_VERSION,
       sourceSchemaVersion: current.sourceSchemaVersion,
@@ -901,8 +917,8 @@
       strategyActions: mergedStrategyActions,
       processActions: mergedProcessActions,
       registrationMetadata: current.registrationMetadata,
-      migrationIssues: [...current.migrationIssues, ...warnings],
-      migrationAudit: [...current.migrationAudit],
+      migrationIssues: [...current.migrationIssues, ...incomingMigrationIssues, ...warnings],
+      migrationAudit: [...current.migrationAudit, ...incomingMigrationAudit],
     };
     ensureAutomaticLocalIds(merged);
     return {
