@@ -692,6 +692,232 @@
     return { code, message, path };
   }
 
+  // Append-import keeps the current canvas untouched and merges an uploaded
+  // design into it. localId is a UI reference (never business input), so
+  // collisions are resolved by renaming the incoming side and remapping every
+  // internal reference. Business input (taxonomy codes, strategy fields) is
+  // never renamed: real conflicts must stay visible through validation.
+  const MERGE_STRATEGY_FIELDS = [
+    ["strategyName", "策略名称"],
+    ["strategyId", "策略ID"],
+    ["registrationCaseId", "注册案例ID"],
+    ["paradigm", "策略范式"],
+    ["owner", "负责人"],
+    ["submitter", "提交人"],
+    ["version", "版本号"],
+    ["versionStatus", "版本状态"],
+  ];
+
+  function appendDocuments(currentValue, incomingValue) {
+    const current = normalizeDocument(currentValue);
+    const incoming = normalizeDocument(incomingValue);
+    const warnings = [];
+    const renames = [];
+
+    const currentIsEmpty = !current.nodes.length && !current.edges.length
+      && !current.strategyActions.length && !current.processActions.length;
+
+    const mergedStrategy = {...current.strategy};
+    MERGE_STRATEGY_FIELDS.forEach(([field, label]) => {
+      const incomingValue = clean(incoming.strategy[field]);
+      const currentFieldValue = clean(mergedStrategy[field]);
+      const emptyDefaultValue = currentIsEmpty
+        && currentFieldValue === clean(defaultDocument().strategy[field]);
+      if (incomingValue && (!currentFieldValue || emptyDefaultValue)) {
+        mergedStrategy[field] = incomingValue;
+      } else if (incomingValue && currentFieldValue && incomingValue !== currentFieldValue) {
+        warnings.push(issue(
+          "MERGE_STRATEGY_FIELD_CONFLICT",
+          `追加 Design 的${label}与当前草稿不一致（${incomingValue} ≠ ${currentFieldValue}）；保留当前值`,
+          `strategy.${field}`,
+        ));
+      }
+    });
+
+    const mergedTrackMode = currentIsEmpty ? incoming.trackMode : current.trackMode;
+    if (!currentIsEmpty && incoming.trackMode !== current.trackMode) {
+      warnings.push(issue(
+        "MERGE_STRATEGY_FIELD_CONFLICT",
+        incoming.trackMode
+          ? "追加 Design 启用了业务主线 Track；当前草稿未启用，追加卡片的 Track 归属在导出时会被丢弃"
+          : "追加 Design 未启用业务主线 Track；当前草稿已启用，追加卡片需要人工补 Track 归属",
+        "trackMode",
+      ));
+    }
+
+    // Columns and tracks first: node references must point at the merged ids.
+    const mergedColumns = current.columns.map(column => ({...column}));
+    const columnMap = new Map();
+    incoming.columns.forEach(column => {
+      const clone = {...column};
+      if (mergedColumns.some(item => item.localId === clone.localId)) {
+        const renamed = nextAutomaticId("c", mergedColumns);
+        renames.push({kind: "column", from: clone.localId, to: renamed});
+        clone.localId = renamed;
+      }
+      clone.sortOrder = nextSortOrder(mergedColumns);
+      mergedColumns.push(clone);
+      columnMap.set(column.localId, clone.localId);
+    });
+
+    const mergedTracks = current.tracks.map(track => ({...track}));
+    const trackMap = new Map();
+    if (mergedTrackMode) {
+      incoming.tracks.forEach(track => {
+        const clone = {...track};
+        if (mergedTracks.some(item => item.localId === clone.localId)) {
+          const renamed = nextAutomaticId("t", mergedTracks);
+          renames.push({kind: "track", from: clone.localId, to: renamed});
+          clone.localId = renamed;
+        }
+        clone.sortOrder = nextSortOrder(mergedTracks);
+        mergedTracks.push(clone);
+        trackMap.set(track.localId, clone.localId);
+      });
+    }
+
+    // Shift incoming cards to the right of everything already on canvas;
+    // layout is presentation-only, so this never changes business semantics.
+    const currentMaxX = current.nodes.length
+      ? Math.max(...current.nodes.map(node => node.layout.x))
+      : null;
+    const incomingMinX = incoming.nodes.length
+      ? Math.min(...incoming.nodes.map(node => node.layout.x))
+      : 0;
+    const layoutOffset = currentMaxX === null
+      ? 0
+      : Math.max(currentMaxX + 320 - incomingMinX, 0);
+
+    const mergedNodes = current.nodes.map(node => ({
+      ...node,
+      subject: {...node.subject},
+      layout: {...node.layout},
+    }));
+    const nodeMap = new Map();
+    incoming.nodes.forEach(node => {
+      const clone = {...node, subject: {...node.subject}, layout: {...node.layout}};
+      if (mergedNodes.some(item => item.localId === clone.localId)) {
+        const renamed = nextAutomaticId("n", mergedNodes);
+        renames.push({kind: "node", from: clone.localId, to: renamed});
+        clone.localId = renamed;
+      }
+      clone.columnId = columnMap.get(clone.columnId) || clone.columnId;
+      if (clone.trackId !== undefined) clone.trackId = trackMap.get(clone.trackId) || clone.trackId;
+      clone.sortOrder = nextSortOrder(mergedNodes.filter(item => item.columnId === clone.columnId));
+      clone.layout = {...clone.layout, x: clone.layout.x + layoutOffset};
+      mergedNodes.push(clone);
+      nodeMap.set(node.localId, clone.localId);
+    });
+
+    const mergedEdges = current.edges.map(edge => ({
+      ...edge,
+      actorBehavior: {...edge.actorBehavior},
+      subjectBehavior: {...edge.subjectBehavior},
+      layout: {...edge.layout},
+    }));
+    const edgeMap = new Map();
+    incoming.edges.forEach(edge => {
+      const clone = {
+        ...edge,
+        actorBehavior: {...edge.actorBehavior},
+        subjectBehavior: {...edge.subjectBehavior},
+        layout: {...edge.layout},
+      };
+      if (mergedEdges.some(item => item.localId === clone.localId)) {
+        const renamed = nextAutomaticId("e", mergedEdges);
+        renames.push({kind: "edge", from: clone.localId, to: renamed});
+        clone.localId = renamed;
+      }
+      clone.from = nodeMap.get(clone.from) || clone.from;
+      clone.to = nodeMap.get(clone.to) || clone.to;
+      mergedEdges.push(clone);
+      edgeMap.set(edge.localId, clone.localId);
+    });
+
+    const mergedStrategyActions = current.strategyActions.map(item => ({...item}));
+    const mergedProcessActions = current.processActions.map(item => ({...item}));
+    const appendAction = (action, list, prefix) => {
+      const clone = {...action};
+      if ([...mergedStrategyActions, ...mergedProcessActions].some(item => item.localId === clone.localId)) {
+        const renamed = nextAutomaticId(prefix, [...mergedStrategyActions, ...mergedProcessActions]);
+        renames.push({kind: "action", from: clone.localId, to: renamed});
+        clone.localId = renamed;
+      }
+      clone.nodeId = nodeMap.get(clone.nodeId) || clone.nodeId;
+      clone.outgoingEdgeId = edgeMap.get(clone.outgoingEdgeId) || clone.outgoingEdgeId;
+      list.push(clone);
+    };
+    incoming.strategyActions.forEach(action => appendAction(action, mergedStrategyActions, "sa"));
+    incoming.processActions.forEach(action => appendAction(action, mergedProcessActions, "pa"));
+
+    // Taxonomy entries are business input: append them as-is so a code
+    // collision surfaces as TAG_CODE_DUPLICATE instead of being hidden.
+    const mergedTaxonomy = normalizeTaxonomy(current.taxonomy);
+    if (currentIsEmpty) mergedTaxonomy.schemaVersion = incoming.taxonomy.schemaVersion || mergedTaxonomy.schemaVersion;
+    if (incoming.taxonomy.schemaVersion !== mergedTaxonomy.schemaVersion) {
+      warnings.push(issue(
+        "MERGE_STRATEGY_FIELD_CONFLICT",
+        `追加 Design 的标签字典版本（${incoming.taxonomy.schemaVersion}）与当前草稿不一致；保留当前版本`,
+        "taxonomy.schemaVersion",
+      ));
+    }
+    Object.entries(mergedTaxonomy.selections).forEach(([fieldCode, values]) => {
+      mergedTaxonomy.selections[fieldCode] = [
+        ...values,
+        ...array(incoming.taxonomy.selections[fieldCode]).map(item => ({...item})),
+      ];
+    });
+    mergedTaxonomy.customTagProposals = [
+      ...mergedTaxonomy.customTagProposals,
+      ...incoming.taxonomy.customTagProposals.map(item => ({
+        ...item,
+        parentRef: item.parentRef === undefined ? undefined : (
+          item.parentRef === null ? null : {...item.parentRef}
+        ),
+      })),
+    ];
+    if (clean(incoming.taxonomy.strategySubtype) && !clean(mergedTaxonomy.strategySubtype)) {
+      mergedTaxonomy.strategySubtype = clean(incoming.taxonomy.strategySubtype);
+    } else if (clean(incoming.taxonomy.strategySubtype)
+      && clean(mergedTaxonomy.strategySubtype)
+      && clean(incoming.taxonomy.strategySubtype) !== clean(mergedTaxonomy.strategySubtype)) {
+      warnings.push(issue(
+        "MERGE_STRATEGY_FIELD_CONFLICT",
+        `追加 Design 的策略子类与当前草稿不一致（${clean(incoming.taxonomy.strategySubtype)} ≠ ${clean(mergedTaxonomy.strategySubtype)}）；保留当前值`,
+        "taxonomy.strategySubtype",
+      ));
+    }
+
+    const merged = {
+      schemaVersion: SCHEMA_VERSION,
+      sourceSchemaVersion: current.sourceSchemaVersion,
+      strategy: mergedStrategy,
+      taxonomy: mergedTaxonomy,
+      trackMode: mergedTrackMode,
+      tracks: mergedTracks,
+      columns: mergedColumns,
+      nodes: mergedNodes,
+      edges: mergedEdges,
+      strategyActions: mergedStrategyActions,
+      processActions: mergedProcessActions,
+      registrationMetadata: current.registrationMetadata,
+      migrationIssues: [...current.migrationIssues, ...warnings],
+      migrationAudit: [...current.migrationAudit],
+    };
+    ensureAutomaticLocalIds(merged);
+    return {
+      document: merged,
+      warnings,
+      renames,
+      counts: {
+        nodes: incoming.nodes.length,
+        edges: incoming.edges.length,
+        strategyActions: incoming.strategyActions.length,
+        processActions: incoming.processActions.length,
+      },
+    };
+  }
+
   function unknownKeys(value, allowed) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return [];
     const allowedSet = new Set(allowed);
@@ -1751,6 +1977,7 @@
     SUBJECT_STATUSES,
     defaultDocument,
     normalizeDocument,
+    appendDocuments,
     migrateDocument,
     validateDocument,
     validateRegistrationMetadata,
@@ -3870,6 +4097,22 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       }
     }
 
+    function appendDesign(raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        const merged = appendDocuments(documentState, parsed);
+        pushHistory("append-import");
+        documentState = normalizeDocument(merged.document);
+        clearSelection();
+        renderAll();
+        const renameNote = merged.renames.length ? `，${merged.renames.length} 个 ID 自动改名` : "";
+        const warningNote = merged.warnings.length ? `，${merged.warnings.length} 条冲突警告` : "";
+        toast(`已追加 Design（${merged.counts.nodes} 节点 / ${merged.counts.edges} 连线）${renameNote}${warningNote}`);
+      } catch (error) {
+        toast(`追加导入失败：${error.message}`, true);
+      }
+    }
+
     function applyMetadataImport(raw, silent = false) {
       try {
         const parsed = JSON.parse(raw);
@@ -4698,6 +4941,13 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       applyImport(await file.text());
       event.target.value = "";
     });
+    el("appendBtn").addEventListener("click", () => el("appendFile").click());
+    el("appendFile").addEventListener("change", async event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      appendDesign(await file.text());
+      event.target.value = "";
+    });
     el("importMetadataBtn").addEventListener("click", () => el("importMetadataFile").click());
     el("importMetadataFile").addEventListener("change", async event => {
       const file = event.target.files?.[0];
@@ -4745,90 +4995,46 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
     el("closeRegistrationDrawerBtn").addEventListener("click", () => {
       registrationDrawer.hidden = true;
     });
+    // The Agent drawer was removed: URL import is the single Agent entry and
+    // provenance stays in the draft JSON contract, not in a duplicate UI.
     let agentDraft = null;
-    let agentCorpus = null;
-    const agentEvidence = evidenceId => {
-      const fragment = agentCorpus?.fragments?.find(item => item.evidenceId === evidenceId);
-      if (!fragment) return `证据 ${evidenceId}：未导入证据库，无法预览原文。`;
-      return `【${fragment.evidenceId}】${fragment.fileId} · ${fragment.fragmentType}\n${fragment.text}`;
-    };
-    const renderAgentDrawer = () => {
-      const meta = el("agentDraftMeta");
-      const provenanceList = el("agentProvenanceList");
-      const questionList = el("agentQuestionList");
-      if (!agentDraft) {
-        meta.textContent = "尚未导入草稿。先用 strategy-agent generate-draft 生成，再导入此处审查。";
-        provenanceList.innerHTML = "";
-        questionList.innerHTML = "";
-        el("agentImportCandidateBtn").disabled = true;
+
+    // Closed loop entry: export-draft writes review files inside the served
+    // checkout, so ?agentDraft=&agentCorpus= can hydrate and apply the
+    // candidate without a manual file picker. Loading is atomic: if any fetch
+    // or contract parse fails, the current canvas state stays untouched.
+    async function loadAgentFromLocation() {
+      const params = new URLSearchParams(window.location.search);
+      const draftUrl = params.get("agentDraft");
+      const corpusUrl = params.get("agentCorpus");
+      if (!draftUrl && !corpusUrl) return;
+      if (window.location.protocol === "file:") {
+        toast("Agent 草稿 URL 导入需要通过本地服务打开编辑器", true);
         return;
       }
-      const gate = agentDraftGate(agentDraft);
-      meta.innerHTML = `草稿 <b>${escapeHtml(agentDraft.draftId)}</b> · ${agentCorpus ? "证据库已导入" : "证据库未导入"}`
-        + `<br>轻量审查：可导入编辑器 · 待办 × ${gate.warnings.length}`;
-      provenanceList.innerHTML = (agentDraft.provenance ?? []).map(item => `
-        <div class="agent-item">
-          <span class="agent-badge ${item.status}">${item.status}</span>
-          <code>${escapeHtml(item.target ?? "design")}${escapeHtml(item.pointer)}</code>
-          <span class="agent-refs">${(item.evidenceRefs ?? []).map(ref =>
-            `<button type="button" class="agent-ref" data-evidence-id="${escapeHtml(ref)}">${escapeHtml(ref)}</button>`).join(" ")}</span>
-        </div>`).join("") || "<p>无 provenance。</p>";
-      questionList.innerHTML = (agentDraft.openQuestions ?? []).map(question => `
-        <div class="agent-item">
-          <code>${escapeHtml(question.target ?? "design")}${escapeHtml(question.pointer)}</code>
-          <span>${escapeHtml(question.question)}</span>
-        </div>`).join("") || "<p>无待确认问题。</p>";
-      el("agentImportCandidateBtn").disabled = false;
-    };
-    el("openAgentDrawerBtn").addEventListener("click", () => {
-      el("agentDrawer").hidden = false;
-      renderAgentDrawer();
-    });
-    el("closeAgentDrawerBtn").addEventListener("click", () => {
-      el("agentDrawer").hidden = true;
-    });
-    el("agentLoadDraftBtn").addEventListener("click", () => el("agentDraftFile").click());
-    el("agentDraftFile").addEventListener("change", async event => {
-      const file = event.target.files?.[0];
-      if (!file) return;
       try {
-        const parsed = parseAgentDraft(JSON.parse(await file.text()));
+        if (!draftUrl) throw new Error("缺少 agentDraft 参数");
+        const draftResponse = await fetch(draftUrl, {cache: "no-store"});
+        if (!draftResponse.ok) throw new Error(`draft HTTP ${draftResponse.status}`);
+        const parsed = parseAgentDraft(await draftResponse.json());
         if (!parsed.ok) throw new Error(parsed.error);
+        let corpus = null;
+        if (corpusUrl) {
+          const corpusResponse = await fetch(corpusUrl, {cache: "no-store"});
+          if (!corpusResponse.ok) throw new Error(`corpus HTTP ${corpusResponse.status}`);
+          corpus = await corpusResponse.json();
+          if (corpus.schemaVersion !== "strategy-agent-evidence-corpus/0.1") {
+            throw new Error("证据库版本必须是 strategy-agent-evidence-corpus/0.1");
+          }
+        }
         agentDraft = parsed.draft;
-        renderAgentDrawer();
-        toast("Agent 草稿已加载");
+        applyImport(JSON.stringify(agentDraft.candidate), true);
+        applyMetadataImport(JSON.stringify(agentDraft.registrationMetadataCandidate), true);
+        toast(`Agent 草稿已通过 URL 导入编辑器；待办 × ${agentDraftGate(agentDraft).warnings.length}，请人工裁决`);
       } catch (error) {
-        toast(`Agent 草稿加载失败：${error.message}`, true);
+        toast(`Agent 草稿 URL 导入失败：${error.message}`, true);
       }
-      event.target.value = "";
-    });
-    el("agentLoadCorpusBtn").addEventListener("click", () => el("agentCorpusFile").click());
-    el("agentCorpusFile").addEventListener("change", async event => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      try {
-        const parsed = JSON.parse(await file.text());
-        if (parsed.schemaVersion !== "strategy-agent-evidence-corpus/0.1") throw new Error("证据库版本必须是 strategy-agent-evidence-corpus/0.1");
-        agentCorpus = parsed;
-        renderAgentDrawer();
-        toast("Agent 证据库已加载");
-      } catch (error) {
-        toast(`Agent 证据库加载失败：${error.message}`, true);
-      }
-      event.target.value = "";
-    });
-    el("agentProvenanceList").addEventListener("click", event => {
-      const button = event.target.closest("[data-evidence-id]");
-      if (!button) return;
-      el("agentEvidenceView").textContent = agentEvidence(button.dataset.evidenceId);
-    });
-    el("agentImportCandidateBtn").addEventListener("click", () => {
-      if (!agentDraft) return;
-      applyImport(JSON.stringify(agentDraft.candidate), true);
-      applyMetadataImport(JSON.stringify(agentDraft.registrationMetadataCandidate), true);
-      toast(`Agent 草稿已导入编辑器；待办 × ${agentDraftGate(agentDraft).warnings.length}，请人工裁决`);
-      el("agentDrawer").hidden = true;
-    });
+    }
     document.addEventListener("keydown", event => {
       if (event.key === "Escape" && !moreActionsMenu.hidden) {
         setMoreActions(false);
@@ -4836,7 +5042,6 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       }
       if (event.key === "Escape" && !el("exportDrawer").hidden) el("exportDrawer").hidden = true;
       if (event.key === "Escape" && !registrationDrawer.hidden) registrationDrawer.hidden = true;
-      if (event.key === "Escape" && !el("agentDrawer").hidden) el("agentDrawer").hidden = true;
     });
 
     el("issueList").addEventListener("click", event => {
@@ -4961,6 +5166,7 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
     if (!loadDraft()) documentState = sampleDocument();
     loadLayout();
     renderAll();
+    loadAgentFromLocation();
   }
 
   if (typeof window !== "undefined" && typeof document !== "undefined") {

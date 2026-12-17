@@ -115,6 +115,13 @@
       "description": "candidate 未通过既有的 strategy-flow-input/0.2 / 0.3 / 0.4 / 0.5 / 0.6 / 0.7 / 0.8 或 metadata 2.0 校验；输出契约不可被 Agent 绕过。"
     },
     {
+      "code": "E_EXPORT_DIR_INVALID",
+      "stage": "export",
+      "httpStatus": 400,
+      "retryable": false,
+      "description": "export-draft 的 outDir 缺失、无法解析或父目录不可访问；修正路径后必须换新 requestId。"
+    },
+    {
       "code": "E_DRAFT_PROVENANCE_POINTER_INVALID",
       "stage": "draft",
       "httpStatus": 422,

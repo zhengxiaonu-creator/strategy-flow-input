@@ -804,6 +804,32 @@ let browser;
       && !design.validation.errors.some(error => error.code === "NODE_COLUMN_MISSING");
   });
 
+  // Append-import composes a second design without replacing the current one.
+  const beforeAppend = await page.evaluate(() => JSON.parse(document.getElementById("jsonOutput").value));
+  await page.setInputFiles("#appendFile", path.join(root, "examples/contracts/strategy-flow-input-0.8-track-enabled.json"));
+  await page.waitForFunction(before => {
+    const design = JSON.parse(document.getElementById("jsonOutput").value);
+    return design.nodes.length === before.nodes.length + 5;
+  }, beforeAppend);
+  const afterAppend = await page.evaluate(before => {
+    const design = JSON.parse(document.getElementById("jsonOutput").value);
+    const designNodeIds = new Set(design.nodes.map(node => node.localId));
+    return {
+      keptExisting: before.nodes.every(node => designNodeIds.has(node.localId)),
+      noIdCollisions: designNodeIds.size === design.nodes.length,
+      currentStrategyKept: design.strategy.strategyName === before.strategy.strategyName,
+      mergeWarning: design.validation.warnings.some(item => item.code === "MERGE_STRATEGY_FIELD_CONFLICT"),
+      endpointsRemapped: design.edges.every(edge => designNodeIds.has(edge.from) && designNodeIds.has(edge.to)),
+      canvasCardCount: document.querySelectorAll(".node-card").length,
+    };
+  }, beforeAppend);
+  assert.equal(afterAppend.keptExisting, true);
+  assert.equal(afterAppend.noIdCollisions, true);
+  assert.equal(afterAppend.currentStrategyKept, true);
+  assert.equal(afterAppend.mergeWarning, true);
+  assert.equal(afterAppend.endpointsRemapped, true);
+  assert.equal(afterAppend.canvasCardCount, beforeAppend.nodes.length + 5);
+
   assert.deepEqual(issues, []);
   await browser.close();
   console.log(JSON.stringify({

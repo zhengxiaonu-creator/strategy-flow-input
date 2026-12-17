@@ -9,28 +9,28 @@
 项目版本：
 
 ```text
-1.9.0
+1.14.0
 ```
 
-当前 `main` 包含两个未发布功能：多选卡片批量归属、流转规则起点 / 终点重绑。包版本在下一次发布前仍显示 `1.9.0`；要试用这两个功能，请使用 `#main` 安装或直接克隆当前主干。追求稳定口径时使用下方 `#v1.9.0` 示例。
+当前 `main` 已合并本地谱系的四个功能（`export-draft`、触达计划提取、活动文档提取、`append-import`）与 0.9 契约；`package.json` 版本为 `1.14.0`，对应 tag 待发布。要试用合并后的功能，请使用 `#main` 安装或直接克隆当前主干。追求已发布口径时使用下方 `#v1.13.2` 示例。
 
 一次性运行：
 
 ```bash
-npx github:zhengxiaonu-creator/strategy-flow-input#v1.9.0 --open
+npx github:zhengxiaonu-creator/strategy-flow-input#v1.13.2 --open
 ```
 
 全局安装：
 
 ```bash
-npm install -g github:zhengxiaonu-creator/strategy-flow-input#v1.9.0
+npm install -g github:zhengxiaonu-creator/strategy-flow-input#v1.13.2
 strategy-flow-input --open
 ```
 
 安装到当前项目：
 
 ```bash
-npm install --save-dev github:zhengxiaonu-creator/strategy-flow-input#v1.9.0
+npm install --save-dev github:zhengxiaonu-creator/strategy-flow-input#v1.13.2
 npx strategy-flow-input --open
 ```
 
@@ -42,7 +42,7 @@ cd strategy-flow-input
 npm start
 ```
 
-使用当前主干时，把安装示例中的 `#v1.9.0` 替换为 `#main`，或直接克隆后运行 `npm start`。
+使用当前主干时，把安装示例中的 `#v1.13.2` 替换为 `#main`，或直接克隆后运行 `npm start`。
 
 CLI 选项：
 
@@ -93,7 +93,8 @@ index.html
 
 ### 编辑器信息架构
 
-- 顶栏常驻“导入（下拉含 Design / 元数据）/ 本策略注册信息 / Agent 草稿 / 导出”；撤销、清空、自动布局等低频操作在“更多”菜单。
+- 顶栏常驻“导入（下拉含 Design / 追加 Design / 元数据）/ 本策略注册信息 / 导出”；撤销、清空、自动布局等低频操作在“更多”菜单。
+  - 「导入 Design」整体替换当前草稿；「追加 Design」把上传的 Design JSON 合并进当前画布，保留已有内容，用于多 design 组合编排。追加时内部 `localId` 冲突自动改名并重映射引用；策略字段与 Track 模式不一致时保留当前值并以 `MERGE_STRATEGY_FIELD_CONFLICT` 警告提示；taxonomy 标签 code 冲突按 `TAG_CODE_DUPLICATE` 阻断，不做静默合并。
 - 右侧属性栏专用于高频“当前对象”编辑：流程卡片、多选卡片、流转规则、客户触达内容和执行跟进动作。
 - “基础信息 / 策略标签 / 元数据”属于低频全局配置，统一收进顶部“本策略注册信息”抽屉。
 - 策略标签按“客群识别 / 业务场景与策略类型 / 触达配置 / 自定义标签提案”分组。
@@ -281,18 +282,23 @@ Agent 通道协议见 `references/agent-protocol.md`，契约只新增、不改�
 
 #### Agent 接入 skill
 
-仓库内置可复制的接入指引：[`skills/strategy-flow-agent/SKILL.md`](skills/strategy-flow-agent/SKILL.md)。该 skill 面向 Hermes、openclaw、Codex 等 Agent，覆盖材料拆解、证据引用、业务人员提问、状态恢复、编辑器交接和可选审计路径。
+仓库内置可复制的接入指引：[`skills/strategy-flow-agent/SKILL.md`](skills/strategy-flow-agent/SKILL.md)。该 skill 面向 Hermes、openclaw、Codex 等 Agent，覆盖材料拆解、证据引用、业务人员提问、状态恢复、草稿导出、本地编辑器自动呈现和可选审计路径。
 
 - 在本仓库内运行时，可直接让 Agent 读取上述 skill 路径。
 - 接入外部 Agent 时，复制整个 `skills/strategy-flow-agent/` 目录到目标 Agent 约定的 skill 目录。
 - 该 skill 只是操作指引，不改变 `strategy-agent/0.1` 命令协议，也不改变 Design / Metadata 输出契约。
 
-硬规则：Agent 只产带证据引用的草稿；`missing` 字段保持“待确认”，不得编造。默认轻量 human-in-loop：`missing` / `conflict` / `openQuestions` 只作为待办，草稿可直接导入编辑器，人工修正后在导出边界校验 Design 0.2 / 0.3 / 0.4 / 0.5 / 0.6 / 0.7 / 0.8 与 Metadata 2.0。新草稿默认使用 no-track Design 0.8。`request-approval` / `confirm-draft` 是可选审计路径，仍需要一次性 token。
+硬规则：Agent 只产带证据引用的草稿；`missing` 字段保持“待确认”，不得编造。默认轻量 human-in-loop：`missing` / `conflict` / `openQuestions` 只作为待办，草稿可直接导入编辑器，人工修正后在导出边界校验 Design 0.2 / 0.3 / 0.4 / 0.5 / 0.6 / 0.7 / 0.8 / 0.9 与 Metadata 2.0。新草稿默认使用 no-track Design 0.9。`request-approval` / `confirm-draft` 是可选审计路径，仍需要一次性 token。
 
 ```bash
 # CLI 入口（状态默认落在 ./strategy-agent-store）
 npx strategy-agent parse-sources --file 需求.docx --file 流程.xlsx --request-id req-parse-1
 npx strategy-agent generate-draft --case <local-workspace-id> --request-id req-draft-1
+npx strategy-agent export-draft --case <local-workspace-id> --draft <sd-id> --request-id req-export-1
+
+# 闭环呈现：起本地编辑器，浏览器打开返回的 editorUrlQuery
+node bin/strategy-flow-input.js --port 4173
+# http://127.0.0.1:4173/?agentDraft=/strategy-agent-store/cases/<case>/exports/<sd-id>.draft.json&agentCorpus=/strategy-agent-store/cases/<case>/exports/<ec-id>.corpus.json
 
 # 可选审计路径；默认路径是导入编辑器、人工修正后导出双 JSON
 npx strategy-agent resolve-draft --case <local-workspace-id> --draft <sd-id> --resolved 'metadata:/submitDate=2026-08-30'
@@ -300,7 +306,7 @@ npx strategy-agent request-approval --case <local-workspace-id> --draft <sd-id> 
 npx strategy-agent confirm-draft --case <local-workspace-id> --draft <sd-id> --token at-... --confirmed-by Terry
 ```
 
-页面顶栏「Agent 草稿」导入 draft JSON 与 corpus JSON 后逐项核对证据；证据待办不阻断编辑器导入，人工修正后由导出边界保证双 JSON 契约。
+页面通过 `?agentDraft=&agentCorpus=` 自动加载草稿并把候选直接导入画布，无中间审查抽屉。字段来源与待办保留在 draft JSON 的 provenance / openQuestions 契约中；人工在画布上修正，导出边界保证双 JSON 契约。
 
 本地验证：
 
@@ -310,7 +316,7 @@ NODE_PATH=<playwright node_modules> CHROME_PATH=<chrome> npm run test:e2e
 NODE_PATH=<playwright node_modules> CHROME_PATH=<chrome> node tests/e2e/run-strategy-flow-designer-e2e.js
 ```
 
-第一条是包与契约检查；第二条覆盖 Agent 草稿抽屉；第三条覆盖设计器画布、属性栏、导入导出和 round-trip。
+第一条是包与契约检查；第二条覆盖 Agent URL 闭环导入；第三条覆盖设计器画布、属性栏、导入导出和 round-trip。
 
 ## 时间与状态
 
@@ -453,6 +459,6 @@ no_requirement   无行为要求
 
 ## 下一步
 
-1. 为 0.8 增加独立 JSON Schema validator 执行器。
-2. 增加 Mermaid 草稿导入（仅生成待确认草稿）。
-3. 增加 `JSON -> 策略提交表 v1.2` 转换器。
+1. 增加 `validate --json` 子命令：不开浏览器校验一份设计文件。
+2. 增加 `export-bundle` 子命令：把浏览器下载的 Design / Metadata JSON 打成带 sha256 manifest 的目录。
+3. README 版本号由 CI 校验与 `package.json` 一致。

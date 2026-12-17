@@ -8,7 +8,9 @@ const path = require("node:path");
 
 class Store {
   constructor(rootDir) {
-    this.rootDir = rootDir;
+    // Always absolute: response payloads (storeDir, export paths) and path
+    // guards must not depend on the caller's cwd or a relative default.
+    this.rootDir = path.resolve(rootDir);
     fs.mkdirSync(path.join(rootDir, "cases"), {recursive: true});
     fs.mkdirSync(path.join(rootDir, "requests"), {recursive: true});
   }

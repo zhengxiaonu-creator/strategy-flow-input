@@ -17,7 +17,6 @@ const required = [
   "contracts/strategy-flow-input-0.7.schema.json",
   "contracts/strategy-flow-input-0.8.schema.json",
   "contracts/strategy-flow-input-0.9.schema.json",
-  "contracts/strategy-flow-input-0.9.schema.json",
   "contracts/strategy-flow-registration-metadata-2.0.schema.json",
   "contracts/strategy-taxonomy-2026-09.json",
   "contracts/strategy-taxonomy-2026-09.js",
@@ -38,13 +37,12 @@ const required = [
   "examples/contracts/strategy-flow-input-0.8-track-enabled.json",
   "examples/contracts/strategy-flow-input-0.9-no-track.json",
   "examples/contracts/strategy-flow-input-0.9-track-enabled.json",
-  "examples/contracts/strategy-flow-input-0.8-no-track.json",
-  "examples/contracts/strategy-flow-input-0.8-track-enabled.json",
   "examples/contracts/strategy-flow-registration-metadata-2.0.json",
   "examples/contracts/agent/source-manifest.example.json",
   "examples/contracts/agent/evidence-corpus.example.json",
   "examples/contracts/agent/strategy-draft.example.json",
   "examples/contracts/agent/response-generate-draft-ok.example.json",
+  "examples/contracts/agent/response-export-draft-ok.example.json",
   "examples/contracts/agent/response-confirm-draft-error.example.json",
   "index.html",
   "package.json",
@@ -75,9 +73,11 @@ for (const relativePath of required) {
 
 const packageJson = readJson("package.json");
 assert(packageJson.name === "strategy-flow-input", "Unexpected package name");
-assert(packageJson.version === "1.13.2", "Package version must be 1.13.2");
+assert(packageJson.version === "1.14.0", "Package version must be 1.14.0");
 assert(fs.readFileSync(path.join(root, "VERSION.md"), "utf8").includes("# Version 1.13.2"), "VERSION.md must record the 1.13.2 wording release");
 assert(fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8").includes("## 1.13.2"), "CHANGELOG must record the 1.13.2 wording release");
+assert(fs.readFileSync(path.join(root, "VERSION.md"), "utf8").includes("# Version 1.12.0"), "VERSION.md must record the 1.12.0 upgrade");
+assert(fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8").includes("## 1.12.0"), "CHANGELOG must record the 1.11 to 1.12 taxonomy change");
 assert(packageJson.files.includes("contracts"), "Package must include authority contracts");
 assert(packageJson.bin?.["strategy-flow-input"] === "./bin/strategy-flow-input.js", "Missing CLI bin entry");
 
@@ -116,6 +116,7 @@ for (const [text, phrase] of [
 }
 const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
 assert(readme.includes("[`skills/strategy-flow-agent/SKILL.md`](skills/strategy-flow-agent/SKILL.md)"), "README must link the agent skill");
+assert(readme.includes("```text\n" + packageJson.version + "\n```"), "README version block must match package.json");
 for (const relativePath of required.filter(item => item.startsWith("skills/"))) {
   assert(!/\b(TODO|FIXME|PLACEHOLDER)\b/.test(fs.readFileSync(path.join(root, relativePath), "utf8")), `Agent skill contains unfinished marker: ${relativePath}`);
 }
@@ -216,6 +217,66 @@ assert(canonical.taxonomy.schemaVersion === "strategy-taxonomy/2026-09", "Histor
 assert(canonical.taxonomy.selections.customerClass[0].label === "通用客群", "Historical 2026-09 labels must be preserved");
 assert(exported.taxonomy.schemaVersion === "strategy-taxonomy/2026-09", "Historical taxonomy export must stay on 2026-09 until explicitly edited");
 assert(isDeepStrictEqual(exported.taxonomy, externalDesign.taxonomy), "Historical 2026-09 taxonomy structure and labels must round-trip unchanged");
+
+// Append-import composes a second design into the current draft without
+// replacing it. Contract: UI-reference localIds may be renamed with reference
+// remapping; business input conflicts stay visible through validation.
+const appendBase = designer.normalizeDocument(readJson("examples/contracts/strategy-flow-input-0.8-no-track.json"));
+const appendIncoming = readJson("examples/contracts/strategy-flow-input-0.8-track-enabled.json");
+const appendMerge = designer.appendDocuments(appendBase, appendIncoming);
+const appendMerged = appendMerge.document;
+assert(appendMerged.nodes.length === appendBase.nodes.length + appendIncoming.nodes.length, "Append must keep every existing and incoming node");
+assert(appendMerged.edges.length === appendBase.edges.length + appendIncoming.edges.length, "Append must keep every existing and incoming edge");
+assert(appendMerge.renames.length > 0, "Overlapping example ids must be renamed on append");
+const appendNodeIds = appendMerged.nodes.map(node => node.localId);
+assert(new Set(appendNodeIds).size === appendNodeIds.length, "Append must resolve node id collisions");
+const appendNodeSet = new Set(appendNodeIds);
+for (const edge of appendMerged.edges) {
+  assert(appendNodeSet.has(edge.from) && appendNodeSet.has(edge.to), "Append must remap edge endpoints after id renames");
+}
+for (const action of [...appendMerged.strategyActions, ...appendMerged.processActions]) {
+  assert(appendNodeSet.has(action.nodeId), "Append must remap action node references after id renames");
+}
+assert(appendBase.nodes.every(node => appendMerged.nodes.some(item => item.localId === node.localId)), "Append must not rename existing node ids");
+assert(appendMerged.edges.every(edge => appendBase.edges.some(item => item.localId === edge.localId) || appendNodeSet.has(edge.from)), "Renamed incoming edges must point at merged nodes");
+const appendReview = designer.validateDocument(appendMerged);
+assert(appendReview.warnings.some(item => item.code === "MERGE_STRATEGY_FIELD_CONFLICT"), "Strategy field conflicts must surface as merge warnings");
+assert(Math.max(...appendMerged.nodes.map(node => node.layout.x)) > Math.max(...appendBase.nodes.map(node => node.layout.x)), "Append must shift incoming cards right of the current canvas");
+const appendExport = designer.toExportDocument(appendMerged);
+const appendRoundTrip = designer.normalizeDocument(appendExport);
+const appendReference = designer.normalizeDocument(appendMerged);
+for (const key of ["strategy", "columns", "edges", "strategyActions", "processActions"]) {
+  assert(JSON.stringify(appendRoundTrip[key]) === JSON.stringify(appendReference[key]), `Append round-trip changed ${key}`);
+}
+const stripTrackId = node => {
+  const {trackId, ...rest} = node;
+  return rest;
+};
+assert(JSON.stringify(appendRoundTrip.nodes.map(stripTrackId)) === JSON.stringify(appendReference.nodes.map(stripTrackId)), "Append round-trip changed nodes");
+
+const freshAppend = designer.appendDocuments(designer.defaultDocument(), appendIncoming);
+assert(freshAppend.warnings.length === 0, "Appending into an empty draft must not report conflicts");
+assert(freshAppend.document.strategy.strategyName === appendIncoming.strategy.strategyName, "Empty draft must adopt incoming strategy fields");
+
+// Taxonomy codes are business input: collisions must block export, never be
+// merged away silently.
+const taxonomyAppendSource = {
+  ...appendIncoming,
+  taxonomy: {
+    schemaVersion: "strategy-taxonomy/2026-10",
+    selections: {lifecycle: [{code: "existing"}], customerClass: [{code: "generic"}]},
+  },
+};
+const taxonomyMerge = designer.appendDocuments(designer.normalizeDocument({
+  ...appendBase,
+  taxonomy: {
+    schemaVersion: "strategy-taxonomy/2026-10",
+    selections: {lifecycle: [{code: "existing"}]},
+  },
+}), taxonomyAppendSource);
+const taxonomyReview = designer.validateDocument(taxonomyMerge.document);
+assert(taxonomyReview.errors.some(item => item.code === "TAG_CODE_DUPLICATE" && item.path.includes("lifecycle")), "Duplicate taxonomy codes must block export after append");
+assert(taxonomyMerge.document.taxonomy.selections.customerClass.length === 1, "Incoming taxonomy codes must be appended, not dropped");
 
 const taxonomySchema1010 = readJson("contracts/strategy-taxonomy-2026-10.schema.json");
 const taxonomy1010 = readJson("contracts/strategy-taxonomy-2026-10.json");
@@ -919,6 +980,7 @@ const agentManifest = readJson("examples/contracts/agent/source-manifest.example
 const agentCorpus = readJson("examples/contracts/agent/evidence-corpus.example.json");
 const agentDraft = readJson("examples/contracts/agent/strategy-draft.example.json");
 const agentOkResponse = readJson("examples/contracts/agent/response-generate-draft-ok.example.json");
+const agentExportResponse = readJson("examples/contracts/agent/response-export-draft-ok.example.json");
 const agentErrorResponse = readJson("examples/contracts/agent/response-confirm-draft-error.example.json");
 const agentErrors = readJson("contracts/strategy-agent-errors-0.1.json");
 
@@ -979,8 +1041,9 @@ for (const error of agentErrors.errors) {
   errorCodeSet.add(error.code);
   assert(Number.isInteger(error.httpStatus) && error.httpStatus >= 400 && error.httpStatus <= 599, `Invalid httpStatus: ${error.code}`);
   assert(typeof error.retryable === "boolean" && error.description.length > 0, `Invalid registry entry: ${error.code}`);
-  assert(["request", "source", "corpus", "draft", "review", "approval", "model", "internal"].includes(error.stage), `Invalid stage: ${error.code}`);
+  assert(["request", "source", "corpus", "draft", "export", "review", "approval", "model", "internal"].includes(error.stage), `Invalid stage: ${error.code}`);
 }
+assert(errorCodeSet.has("E_EXPORT_DIR_INVALID"), "Export error code must be registered");
 
 assert(agentDraft.schemaVersion === "strategy-agent-strategy-draft/0.1", "Agent draft version contract failed");
 assert(agentDraft.candidate.schemaVersion === "strategy-flow-input/0.9", "Draft candidate must use 0.9 create semantics");
@@ -1035,12 +1098,20 @@ assert(!("provenance" in confirmedExport) && !("evidenceCorpus" in confirmedExpo
 assert(agentOkResponse.schemaVersion === "strategy-agent-response/0.1" && agentOkResponse.status === "ok", "Agent ok envelope contract failed");
 assert(agentOkResponse.data && agentOkResponse.error === undefined, "Ok response must carry data and no error");
 assert(JSON.stringify(agentOkResponse.data.draft) === JSON.stringify(agentDraft), "Ok response draft must match the draft example");
+assert(agentExportResponse.command === "export-draft" && agentExportResponse.status === "ok", "Export example must be an ok export-draft envelope");
+assert(new Set(agentExportResponse.data.files.map(file => file.kind)).size === 2, "Export example must carry draft and corpus files");
+for (const file of agentExportResponse.data.files) {
+  assert(file.absolutePath.endsWith(file.fileName) && /^[0-9a-f]{64}$/.test(file.sha256), `Export file shape invalid: ${file.kind}`);
+  assert(file.urlPath.endsWith(file.fileName), `Export urlPath must point at the exported file: ${file.kind}`);
+}
+assert(agentExportResponse.data.editorUrlQuery.includes(encodeURIComponent(agentExportResponse.data.files.find(file => file.kind === "draft").urlPath)), "editorUrlQuery must encode the draft urlPath");
 assert(agentErrorResponse.status === "error" && agentErrorResponse.error && agentErrorResponse.data === undefined, "Agent error envelope contract failed");
 assert(errorCodeSet.has(agentErrorResponse.error.code), "Error response code must be registered");
 
 // strategy-agent M1-M4: deterministic parsing, stub model, idempotency,
 // one-time approval tokens, audit-backed case state, and the page gate.
 const {executeCommand, Store} = require(path.join(root, "agent"));
+assert(require(path.join(root, "agent")).COMMANDS.includes("export-draft"), "export-draft must be a registered agent command");
 const {buildDocx, buildXlsx, buildPptx} = require(path.join(root, "tests/fixtures/agent/office-fixtures.js"));
 const taxonomyContract = readJson("contracts/strategy-taxonomy-2026-10.json");
 const agentStoreDir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "strategy-agent-test-"));
@@ -1150,6 +1221,100 @@ const {validateDraft} = require(path.join(root, "agent/validate"));
 assert(validateDraft(draftWith03Candidate, parsedCorpus).valid, "Agent cross-file validator must accept Design 0.3 candidates");
 assert(designer.parseAgentDraft({...generatedDraft, schemaVersion: "strategy-agent-strategy-draft/0.2"}).ok === false, "Draft parser must reject unknown versions");
 
+// Regression: prose-only materials contain no flow table. The stub must still
+// return a valid draft whose placeholder cards carry leaf-level missing marks;
+// an array pointer can never satisfy the missing/待确认 contract.
+const proseOnlyFiles = [{fileName: "brief.md", mimeType: "text/markdown", contentBase64: Buffer.from("# 存量客户激活方案\n面向存量客户的资产提升活动，负责人：王五。").toString("base64")}];
+const proseParse = executeCommand({command: "parse-sources", requestId: "req-test-prose-parse", input: {files: proseOnlyFiles}, store: agentStore});
+assert(proseParse.status === "ok", "Prose-only parse must succeed");
+const proseDraftEnvelope = executeCommand({command: "generate-draft", requestId: "req-test-prose-draft", input: {caseId: proseParse.data.caseId}, store: agentStore});
+assert(proseDraftEnvelope.status === "ok", `Prose-only draft must generate: ${JSON.stringify(proseDraftEnvelope.error ?? null)}`);
+assert(proseDraftEnvelope.data.draft.candidate.nodes.length === 2, "Prose-only draft must keep the two-card scaffold");
+assert(proseDraftEnvelope.data.draft.provenance.some(item => item.pointer === "/nodes/0/time" && item.status === "missing"), "Scaffold placeholders must carry leaf-level missing provenance");
+assert(!proseDraftEnvelope.data.draft.provenance.some(item => item.pointer === "/nodes" || item.pointer === "/edges"), "Array-level pointers must not claim missing");
+assert(proseDraftEnvelope.data.draft.openQuestions.some(item => item.pointer === "/nodes"), "Missing flow table must surface an open question");
+
+// Campaign materials with module × condition × benefit tables must produce a
+// filled, evidence-cited board instead of the placeholder scaffold.
+const campaignDocx = buildDocx({
+  paragraphs: [
+    {text: "2027年财富升级礼", style: "Heading1"},
+    {text: "活动时间：2027.1.1-2027.6.30"},
+    {text: "活动对象"},
+    {text: "全司2027年以前开户、风险等级C3及以上、个人正常户"},
+  ],
+  table: {
+    columns: ["活动模块", "达标条件", "权益"],
+    rows: [["见面礼", "2027年以前开户", "新客礼包"], ["资产达标礼", "月日均1万以上", "3选1权益包"]],
+  },
+});
+const campaignParse = executeCommand({command: "parse-sources", requestId: "req-test-campaign-parse", input: {files: [{fileName: "campaign.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", contentBase64: campaignDocx.toString("base64")}]}, store: agentStore});
+assert(campaignParse.status === "ok", "Campaign parse must succeed");
+const campaignDraftEnvelope = executeCommand({command: "generate-draft", requestId: "req-test-campaign-draft", input: {caseId: campaignParse.data.caseId}, store: agentStore});
+assert(campaignDraftEnvelope.status === "ok", `Campaign draft must generate: ${JSON.stringify(campaignDraftEnvelope.error ?? null)}`);
+const campaignDraft = campaignDraftEnvelope.data.draft;
+const campaignCandidate = campaignDraft.candidate;
+assert(campaignCandidate.strategy.strategyName === "2027年财富升级礼", "Campaign title must become the strategy name");
+assert(campaignCandidate.nodes.length === 4, "Campaign board must be entry + modules + outcome");
+assert(campaignCandidate.nodes[0].time === "2027.1.1" && campaignCandidate.nodes[3].time === "2027.6.30", "Campaign period must bookend the board");
+assert(campaignCandidate.nodes[1].time === "见面礼" && campaignCandidate.nodes[1].subject.state === "2027年以前开户", "Module name and condition must fill the process card");
+assert(campaignCandidate.nodes[1].subject.name === "全司2027年以前开户、风险等级C3及以上、个人正常户", "Campaign audience must fill subject name");
+assert(campaignCandidate.strategyActions.length === 2 && campaignCandidate.strategyActions[0].hook === "新客礼包", "Module benefits must become strategy action hooks");
+assert(campaignDraft.registrationMetadataCandidate.effectiveFrom === "2027-01-01", "Campaign start must normalize into effectiveFrom");
+assert(campaignDraft.registrationMetadataCandidate.coreHook === "新客礼包", "First module benefit must become coreHook");
+assert(campaignDraft.provenance.some(item => item.pointer === "/nodes/1/time" && item.status === "supported"), "Module card must cite table evidence");
+assert(campaignDraft.provenance.some(item => item.pointer === "/nodes/1/executor" && item.status === "missing"), "Unevidenced executor must stay a visible gap");
+
+// Touch-plan sheets (节点×发送条件×话术) must become a timeline board with
+// real copy attached as strategy actions.
+const touchPlanXlsx = buildXlsx({sheets: [{
+  name: "企微新客服务策略",
+  columns: ["节点", "发送条件", "话术主题", "核心目标", "文案", "是否带链接"],
+  rows: [
+    ["T+1", "未入金", "开户欢迎", "礼包领取", "恭喜开户，礼包可领", "否"],
+    ["T+5", "未入金", "APP操作引导", "推动首笔入金", "看看新人指南", "是（指南）"],
+    ["T+20", "未入金", "日常陪伴", "工具转化", "工具使用技巧", "否"],
+  ],
+}]});
+const touchParse = executeCommand({command: "parse-sources", requestId: "req-test-touch-parse", input: {files: [{fileName: "touch.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", contentBase64: touchPlanXlsx.toString("base64")}]}, store: agentStore});
+const touchDraftEnvelope = executeCommand({command: "generate-draft", requestId: "req-test-touch-draft", input: {caseId: touchParse.data.caseId}, store: agentStore});
+assert(touchDraftEnvelope.status === "ok", `Touch-plan draft must generate: ${JSON.stringify(touchDraftEnvelope.error ?? null)}`);
+const touchCandidate = touchDraftEnvelope.data.draft.candidate;
+assert(touchCandidate.nodes.length === 3 && touchCandidate.edges.length === 2, "Touch plan must chain one card per row");
+assert(touchCandidate.nodes.map(node => node.time).join(",") === "T+1,T+5,T+20", "Touch plan stages must become node times");
+assert(touchCandidate.nodes.every(node => node.subject.state === "未入金"), "Send conditions must become subject states");
+assert(touchCandidate.strategyActions.length === 3, "Every touch row must carry a strategy action");
+assert(touchCandidate.strategyActions[0].copy === "恭喜开户，礼包可领", "Message copy must stay verbatim");
+assert(touchCandidate.strategyActions[1].hasLink === true && touchCandidate.strategyActions[0].hasLink === false, "Link flags must map to hasLink");
+assert(touchDraftEnvelope.data.draft.provenance.some(item => item.pointer === "/strategyActions/0/copy" && item.status === "supported"), "Copy must cite sheet evidence");
+
+// export-draft: review files for the editor URL loop. The exported bytes are
+// the contract; hashes must describe them, and replay must not drift.
+const exportDir = path.join(agentStoreDir, "manual-export");
+const exportEnvelope = executeCommand({command: "export-draft", requestId: "req-test-export", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, outDir: exportDir}, store: agentStore});
+assert(exportEnvelope.status === "ok", `export-draft must succeed: ${JSON.stringify(exportEnvelope.error ?? null)}`);
+assert(exportEnvelope.data.files.length === 2 && exportEnvelope.data.nextAction === "review_in_editor", "export-draft must emit draft + corpus and point at the editor");
+assert(exportEnvelope.data.editorUrlQuery === undefined, "export outside the served cwd must not fabricate editorUrlQuery");
+const exportedDraftFile = exportEnvelope.data.files.find(file => file.kind === "draft");
+const exportedCorpusFile = exportEnvelope.data.files.find(file => file.kind === "corpus");
+assert(exportedDraftFile.fileName === `${generatedDraft.draftId}.draft.json`, "Exported draft file name must be deterministic");
+assert(exportedDraftFile.relativePath === `manual-export/${exportedDraftFile.fileName}`, "relativePath must be store-relative");
+assert(exportedDraftFile.sha256 === require("node:crypto").createHash("sha256").update(`${JSON.stringify(generatedDraft, null, 2)}\n`, "utf8").digest("hex"), "Draft hash must describe the written bytes");
+assert(JSON.parse(fs.readFileSync(exportedDraftFile.absolutePath, "utf8")).draftId === generatedDraft.draftId, "Exported draft bytes must round-trip");
+assert(!("fingerprint" in JSON.parse(fs.readFileSync(exportedCorpusFile.absolutePath, "utf8"))), "Exported corpus must match the review contract without store internals");
+const exportReplay = executeCommand({command: "export-draft", requestId: "req-test-export", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, outDir: exportDir}, store: agentStore});
+assert(exportReplay.replayed === true && JSON.stringify(exportReplay.data) === JSON.stringify(exportEnvelope.data), "export-draft replay must return the first response");
+const exportConflict = executeCommand({command: "export-draft", requestId: "req-test-export", input: {caseId: agentCaseId, draftId: generatedDraft.draftId}, store: agentStore});
+assert(exportConflict.error?.code === "E_REQUEST_ID_CONFLICT", "Changing outDir under one requestId must conflict");
+const defaultExport = executeCommand({command: "export-draft", requestId: "req-test-export-default", input: {caseId: agentCaseId, draftId: generatedDraft.draftId}, store: agentStore});
+assert(defaultExport.status === "ok" && defaultExport.data.files.every(file => file.absolutePath.startsWith(path.join(agentStoreDir, "cases", agentCaseId, "exports"))), "Default outDir must live inside the case exports directory");
+const exportMissingDraft = executeCommand({command: "export-draft", requestId: "req-test-export-missing", input: {caseId: agentCaseId, draftId: "sd-missing"}, store: agentStore});
+assert(exportMissingDraft.error?.code === "E_DRAFT_NOT_FOUND", "Exporting an unknown draft must fail");
+const exportBadDir = executeCommand({command: "export-draft", requestId: "req-test-export-bad-dir", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, outDir: path.join(agentStoreDir, "no-such-parent", "exports")}, store: agentStore});
+assert(exportBadDir.error?.code === "E_EXPORT_DIR_INVALID", "Unreachable parent directory must fail with E_EXPORT_DIR_INVALID");
+const exportEmptyDir = executeCommand({command: "export-draft", requestId: "req-test-export-empty-dir", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, outDir: " "}, store: agentStore});
+assert(exportEmptyDir.error?.code === "E_EXPORT_DIR_INVALID", "Blank outDir must fail instead of resolving to cwd");
+
 const earlyApproval = executeCommand({command: "request-approval", requestId: "req-test-early-approval", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, approver: "Terry"}, store: agentStore});
 assert(earlyApproval.error?.code === "E_DRAFT_UNCONFIRMED_REQUIRED_FIELD", "Approval must be blocked while fields are unresolved");
 
@@ -1191,7 +1356,9 @@ const resolvedFields = [
   {target: "metadata", pointer: "/effectiveFrom", value: "2026-08-30"},
 ];
 const resolveEnvelope = executeCommand({command: "resolve-draft", requestId: "req-test-resolve", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, resolvedFields}, store: agentStore});
-assert(resolveEnvelope.status === "ok" && resolveEnvelope.data.draft.provenance.every(item => item.status === "supported"), `Human resolution failed: ${JSON.stringify(resolveEnvelope.error ?? null)}`);
+assert(resolveEnvelope.status === "ok", `Human resolution failed: ${JSON.stringify(resolveEnvelope.error ?? null)}`);
+assert(!resolveEnvelope.data.draft.provenance.some(item => item.target === "metadata" && ["/submitDate", "/effectiveFrom"].includes(item.pointer)), "Resolved metadata gaps must leave provenance");
+assert(resolveEnvelope.data.draft.provenance.some(item => item.status === "missing" && item.pointer.endsWith("/subjectBehavior/action")), "Unevidenced design leaves must stay visible as missing");
 const approvalEnvelope = executeCommand({command: "request-approval", requestId: "req-test-approval", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, approver: "Terry"}, store: agentStore});
 assert(approvalEnvelope.status === "ok" && approvalEnvelope.data.approvalToken.startsWith("at-"), `Approval failed: ${JSON.stringify(approvalEnvelope.error ?? null)}`);
 const badToken = executeCommand({command: "confirm-draft", requestId: "req-test-confirm-bad", input: {caseId: agentCaseId, draftId: generatedDraft.draftId, approvalToken: "at-bad", confirmedBy: "Terry"}, store: agentStore});
@@ -1223,8 +1390,7 @@ for (const id of [
   "columnList", "addColumnBtn", "trackModeBtn", "trackList", "addTrackBtn",
   "readinessSummary", "jsonCodePane", "metadataCodePane", "mermaidCodePane",
   "paradigmStatus", "registrationDrawer", "registrationDrawerContent", "openRegistrationDrawerBtn",
-  "openAgentDrawerBtn", "agentDrawer", "agentLoadDraftBtn", "agentLoadCorpusBtn",
-  "agentImportCandidateBtn", "agentProvenanceList", "agentQuestionList", "agentEvidenceView",
+  "openExportDrawerBtn", "openRegistrationDrawerBtn",
 ]) {
   assert(indexHtml.includes(`id="${id}"`), `Missing interaction element: ${id}`);
 }

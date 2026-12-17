@@ -1,3 +1,4 @@
 .DS_Store
 /Hermes-report/
-/strategy-agent-store/
+/strategy-agent-store/*
+!/strategy-agent-store/.gitkeep

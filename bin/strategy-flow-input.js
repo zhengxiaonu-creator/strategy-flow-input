@@ -5,6 +5,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const {spawn} = require("node:child_process");
+const {version} = require("../package.json");
 
 const args = process.argv.slice(2);
 const options = {
@@ -91,7 +92,7 @@ server.on("error", error => {
 });
 server.listen(options.port, options.host, () => {
   const url = `http://${options.host === "0.0.0.0" ? "127.0.0.1" : options.host}:${options.port}`;
-  console.log(`strategy-flow-input 1.13.0 · strategy-flow-input/0.9`);
+  console.log(`strategy-flow-input ${version} · strategy-flow-input/0.9`);
   console.log(`Designer: ${url}`);
   console.log(`Press Ctrl+C to stop.`);
   if (!options.open) return;
