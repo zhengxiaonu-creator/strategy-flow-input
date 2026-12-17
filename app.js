@@ -4365,6 +4365,13 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       }
     }
 
+    // data-copy-target / data-copy-node-target values are e2e anchors only;
+    // the app reads the selected <option> inside the same block. One helper
+    // keeps both copy entry points on the same lookup chain.
+    function selectedCopyTarget(button, scopeSelector, targetAttribute) {
+      return button.closest(scopeSelector)?.querySelector(`[${targetAttribute}]`)?.value || "";
+    }
+
     function bindInspectorSurface(surface) {
       surface.addEventListener("click", event => {
       const touchChip = event.target.closest("[data-touch-remove]");
@@ -4495,7 +4502,7 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       if (button.dataset.action === "add-strategy") addStrategyAction();
       if (button.dataset.action === "add-process") addProcessAction();
       if (button.dataset.action === "copy-action") {
-        const target = button.closest(".side-block")?.querySelector("[data-copy-target]")?.value;
+        const target = selectedCopyTarget(button, ".side-block", "data-copy-target");
         const collection = button.dataset.copyKind === "strategyAction"
           ? documentState.strategyActions
           : documentState.processActions;
@@ -4507,7 +4514,7 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       }
       if (button.dataset.action === "copy-node-actions") {
         const nodeId = button.dataset.nodeId;
-        const target = button.closest(".field-section")?.querySelector("[data-copy-node-target]")?.value;
+        const target = selectedCopyTarget(button, ".field-section", "data-copy-node-target");
         copyActionsToTarget({
           nodeId: target || "",
           actions: [
