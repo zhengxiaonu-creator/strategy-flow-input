@@ -914,6 +914,43 @@
     };
   }
 
+  // Copying an action to another card duplicates business content only. The
+  // edge binding belongs to the source card's outgoing edges, so it is always
+  // dropped: validation requires edge.from === action.nodeId. Inherited facts
+  // (time, object state, executor, recipient) are re-derived from the target
+  // card at render time and never stored on the copy.
+  function copyActionsToNode(sourceValue, request) {
+    const source = normalizeDocument(sourceValue);
+    const nodeId = clean(request?.nodeId);
+    const target = source.nodes.find(node => node.localId === nodeId);
+    if (!target) return {ok: false, message: "目标流程卡片不存在"};
+    const entries = array(request?.actions).filter(item =>
+      item
+      && ["strategyAction", "processAction"].includes(item.kind)
+      && item.value
+      && typeof item.value === "object");
+    if (!entries.length) return {ok: false, message: "请先选择要复制的动作"};
+    if (target.nodeType === "classification" && entries.some(item => item.kind === "strategyAction")) {
+      return {ok: false, message: "对象分类卡片不能挂接客户触达内容"};
+    }
+    let nextDocument = source;
+    const actions = [];
+    [
+      ["strategyActions", "strategyAction", "sa", normalizeStrategyAction],
+      ["processActions", "processAction", "pa", normalizeProcessAction],
+    ].forEach(([collectionName, kind, prefix, normalize]) => {
+      const created = [];
+      entries.filter(item => item.kind === kind).forEach(item => {
+        const localId = nextAutomaticId(prefix, [...nextDocument[collectionName], ...created]);
+        created.push(normalize({...item.value, localId, nodeId, outgoingEdgeId: ""}));
+      });
+      if (!created.length) return;
+      nextDocument = {...nextDocument, [collectionName]: [...nextDocument[collectionName], ...created]};
+      created.forEach(value => actions.push({kind, value}));
+    });
+    return {ok: true, document: nextDocument, actions};
+  }
+
   function unknownKeys(value, allowed) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return [];
     const allowedSet = new Set(allowed);
@@ -1969,6 +2006,7 @@
     defaultDocument,
     normalizeDocument,
     appendDocuments,
+    copyActionsToNode,
     migrateDocument,
     validateDocument,
     validateRegistrationMetadata,
@@ -2729,10 +2767,13 @@
     }
 
     function copySelection() {
-      const entries = selectedEntries().filter(entry => ["node", "edge"].includes(entry.kind));
-      if (!entries.length) return toast("请先选择卡片或流转规则", true);
+      const entries = selectedEntries().filter(entry => ["node", "edge", "strategyAction", "processAction"].includes(entry.kind));
+      if (!entries.length) return toast("请先选择卡片、流转规则或动作", true);
       const nodeIds = new Set(entries.filter(item => item.kind === "node").map(item => item.id));
       const edgeIds = new Set(entries.filter(item => item.kind === "edge").map(item => item.id));
+      const actionIds = new Set(entries
+        .filter(item => ["strategyAction", "processAction"].includes(item.kind))
+        .map(item => item.id));
       const nodes = JSON.parse(JSON.stringify(documentState.nodes.filter(item => nodeIds.has(item.localId))));
       const nodeColumnIds = new Set(nodes.map(item => item.columnId));
       const columns = JSON.parse(JSON.stringify(documentState.columns.filter(item => nodeColumnIds.has(item.localId))));
@@ -2742,12 +2783,14 @@
         : [];
       const edges = JSON.parse(JSON.stringify(documentState.edges.filter(item => edgeIds.has(item.localId))));
       const strategyActions = JSON.parse(JSON.stringify(
-        documentState.strategyActions.filter(item => nodeIds.has(item.nodeId))
+        documentState.strategyActions.filter(item => nodeIds.has(item.nodeId) || actionIds.has(item.localId))
       ));
       const processActions = JSON.parse(JSON.stringify(
-        documentState.processActions.filter(item => nodeIds.has(item.nodeId))
+        documentState.processActions.filter(item => nodeIds.has(item.nodeId) || actionIds.has(item.localId))
       ));
-      if (!nodes.length && !edges.length) return toast("没有可复制的内容", true);
+      if (!nodes.length && !edges.length && !strategyActions.length && !processActions.length) {
+        return toast("没有可复制的内容", true);
+      }
       clipboard = {
         columns,
         tracks,
@@ -2760,11 +2803,36 @@
           y: Math.min(...nodes.map(item => item.layout.y)),
         } : { x: 0, y: 0 },
       };
-      toast(`已复制 ${nodes.length} 张卡片、${edges.length} 条流转规则`);
+      toast(`已复制 ${[
+        nodes.length ? `${nodes.length} 张卡片` : "",
+        edges.length ? `${edges.length} 条流转规则` : "",
+        strategyActions.length + processActions.length ? `${strategyActions.length + processActions.length} 条动作` : "",
+      ].filter(Boolean).join("、")}`);
     }
 
     function pasteClipboard() {
-      if (!clipboard?.nodes?.length && !clipboard?.edges?.length) return toast("剪贴板为空", true);
+      const clipboardNodes = clipboard?.nodes || [];
+      const clipboardEdges = clipboard?.edges || [];
+      const clipboardStrategyActions = clipboard?.strategyActions || [];
+      const clipboardProcessActions = clipboard?.processActions || [];
+      if (!clipboardNodes.length && !clipboardEdges.length
+        && !clipboardStrategyActions.length && !clipboardProcessActions.length) {
+        return toast("剪贴板为空", true);
+      }
+      // An action-only clipboard has no card to recreate, so it lands on the
+      // card selected right now. Card paste keeps its existing offset-clone flow.
+      if (!clipboardNodes.length && !clipboardEdges.length) {
+        const targetIds = selectedNodeIds();
+        if (targetIds.length !== 1) return toast("请先选中一张目标流程卡片", true);
+        copyActionsToTarget({
+          nodeId: targetIds[0],
+          actions: [
+            ...clipboardStrategyActions.map(value => ({ kind: "strategyAction", value })),
+            ...clipboardProcessActions.map(value => ({ kind: "processAction", value })),
+          ],
+        }, "paste-actions");
+        return;
+      }
       pushHistory("paste");
       const nodeMap = new Map();
       const edgeMap = new Map();
@@ -2851,6 +2919,25 @@
       ]);
       renderAll();
       toast(`已粘贴 ${nodes.length} 张卡片、${edges.length} 条流转规则`);
+    }
+
+    function copyActionsToTarget(request, historyKey = "copy-actions") {
+      const result = copyActionsToNode(documentState, request);
+      if (!result.ok) return toast(result.message, true);
+      pushHistory(historyKey);
+      documentState = result.document;
+      const entries = result.actions.map(item => ({ kind: item.kind, id: item.value.localId }));
+      setSelection(entries, entries[0] || null);
+      renderAll();
+      const labels = {
+        strategyAction: "条客户触达内容",
+        processAction: "条执行跟进动作",
+      };
+      const kinds = [...new Set(result.actions.map(item => item.kind))];
+      const summary = kinds.length === 1
+        ? `${result.actions.length} ${labels[kinds[0]]}`
+        : `${result.actions.length} 条动作`;
+      toast(`已复制 ${summary}到卡片 ${clean(request.nodeId)}`);
     }
 
     function renderColumns() {
@@ -3693,7 +3780,29 @@
           <button class="btn wide" type="button" data-action="add-strategy">新增客户触达内容</button>
           <button class="btn wide" type="button" data-action="add-process">新增执行跟进动作</button>
         </div>
+        ${nodeActionCopyBlock(node)}
       </div>`;
+    }
+
+    function nodeActionCopyBlock(node) {
+      const strategyActions = documentState.strategyActions.filter(item => item.nodeId === node.localId);
+      const processActions = documentState.processActions.filter(item => item.nodeId === node.localId);
+      const total = strategyActions.length + processActions.length;
+      const targets = documentState.nodes.filter(item => item.localId !== node.localId);
+      if (!total || !targets.length) return "";
+      return `<div class="field-section" style="margin-top:8px">
+        <h3>复制本卡片业务内容</h3>
+        <label class="field"><span>目标卡片</span><select data-copy-node-target="${escapeHtml(node.localId)}">${copyTargetOptionsHtml(targets)}</select></label>
+        <button class="btn wide" type="button" data-action="copy-node-actions" data-node-id="${escapeHtml(node.localId)}">复制 ${total} 条动作到该卡片</button>
+        <p class="field-help">把本卡片下的客户触达内容和执行跟进动作一起复制到目标卡片，生成新的系统编号，原动作不变；绑定的流转规则不随复制迁移。</p>
+      </div>`;
+    }
+
+    function copyTargetOptionsHtml(targets) {
+      return optionsHtml(
+        targets.map(item => [item.localId, `${item.localId}｜${item.executor || "执行人待确认"}｜${item.subject.name || "对象待确认"}`]),
+        targets[0].localId,
+      );
     }
 
     function renderEdgeInspector(edge) {
@@ -3733,6 +3842,18 @@
       const nodeOptions = documentState.nodes.map(node => [node.localId, `${node.executor || "执行人待确认"}｜${node.subject.name || "对象待确认"}｜${node.subject.state || "状态待确认"}`]);
       const edgeOptions = [["", "暂不绑定流转规则"], ...documentState.edges.filter(edge => edge.from === action.nodeId).map(edge => [edge.localId, `规则｜${edge.actorBehavior.action || "待确认"}`])];
       const node = documentState.nodes.find(item => item.localId === action.nodeId);
+      const copyTargets = documentState.nodes.filter(item => item.localId !== action.nodeId);
+      const copyTargetOptions = copyTargets.length
+        ? copyTargetOptionsHtml(copyTargets)
+        : '<option value="">没有其他流程卡片</option>';
+      const copyBlock = `<div class="side-block">
+        <h2 class="side-title">复制到其他流程卡片</h2>
+        <div class="inspector-form">
+          <label class="field"><span>目标卡片</span><select data-copy-target="${escapeHtml(action.localId)}"${copyTargets.length ? "" : " disabled"}>${copyTargetOptions}</select></label>
+          <button class="btn wide" type="button" data-action="copy-action" data-copy-kind="${escapeHtml(kind)}" data-copy-id="${escapeHtml(action.localId)}"${copyTargets.length ? "" : " disabled"}>复制到该卡片</button>
+          <p class="field-help">复制保留全部业务内容并生成新的系统编号，原动作不变。绑定的流转规则属于当前卡片的出边，不会随复制迁移，需要在副本上重新绑定。</p>
+        </div>
+      </div>`;
       if (kind === "strategyAction") {
         inspectorContent.innerHTML = `<div class="side-block primary">
           <div class="inspector-head"><div><b>客户触达内容</b><small>对客户说什么、用什么权益</small></div><button class="btn danger small" data-action="delete" type="button">删除</button></div>
@@ -3753,7 +3874,7 @@
             <div class="wide">${textareaField("文案", `strategyActions.${action.localId}.copy`, action.copy)}</div>
             <div class="wide">${metricsField("考察指标", `strategyActions.${action.localId}.metrics`, action.metrics)}</div>
           </div>
-        </div>`;
+        </div>${copyBlock}`;
       } else {
         inspectorContent.innerHTML = `<div class="side-block primary">
           <div class="inspector-head"><div><b>执行跟进动作</b><small>谁执行、执行什么、交给谁</small></div><button class="btn danger small" data-action="delete" type="button">删除</button></div>
@@ -3770,7 +3891,7 @@
             <div class="wide">${textareaField("具体执行动作", `processActions.${action.localId}.action`, action.action)}</div>
             <div class="wide">${metricsField("过程管理指标", `processActions.${action.localId}.metrics`, action.metrics)}</div>
           </div>
-        </div>`;
+        </div>${copyBlock}`;
       }
     }
 
@@ -4340,6 +4461,28 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       if (button.dataset.action === "delete") deleteSelected();
       if (button.dataset.action === "add-strategy") addStrategyAction();
       if (button.dataset.action === "add-process") addProcessAction();
+      if (button.dataset.action === "copy-action") {
+        const target = button.closest(".side-block")?.querySelector("[data-copy-target]")?.value;
+        const collection = button.dataset.copyKind === "strategyAction"
+          ? documentState.strategyActions
+          : documentState.processActions;
+        const action = collection.find(item => item.localId === button.dataset.copyId);
+        copyActionsToTarget({
+          nodeId: target || "",
+          actions: action ? [{ kind: button.dataset.copyKind, value: action }] : [],
+        });
+      }
+      if (button.dataset.action === "copy-node-actions") {
+        const nodeId = button.dataset.nodeId;
+        const target = button.closest(".field-section")?.querySelector("[data-copy-node-target]")?.value;
+        copyActionsToTarget({
+          nodeId: target || "",
+          actions: [
+            ...documentState.strategyActions.filter(item => item.nodeId === nodeId).map(value => ({ kind: "strategyAction", value })),
+            ...documentState.processActions.filter(item => item.nodeId === nodeId).map(value => ({ kind: "processAction", value })),
+          ],
+        });
+      }
       if (button.dataset.action === "add-proposal") addCustomTagProposal();
       if (button.dataset.action === "add-trigger-scene") addTriggerScene();
       if (button.dataset.action === "delete-proposal") {
@@ -4355,9 +4498,12 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       });
 
       surface.addEventListener("keydown", event => {
-        if (event.key === "Escape" && openTouchDropdown) {
+        if (event.key === "Escape" && openTouchDropdown && surface === inspector) {
           closeTouchDropdowns(true);
           event.preventDefault();
+          // Escape closes the dropdown only. Letting it bubble would also clear
+          // the canvas selection and blank the inspector that was just edited.
+          event.stopPropagation();
           return;
         }
         const trigger = event.target.closest("[data-touch-toggle]");
@@ -4837,6 +4983,13 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
         event.preventDefault();
         deleteSelected();
       } else if (event.key === "Escape") {
+        // A re-render can drop focus to <body> while a touch dropdown is still
+        // open; Escape should close that dropdown, not the object selection.
+        if (openTouchDropdown) {
+          closeTouchDropdowns(true);
+          event.preventDefault();
+          return;
+        }
         clearSelection();
         renderAll();
       }

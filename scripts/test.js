@@ -254,6 +254,67 @@ const freshAppend = designer.appendDocuments(designer.defaultDocument(), appendI
 assert(freshAppend.warnings.length === 0, "Appending into an empty draft must not report conflicts");
 assert(freshAppend.document.strategy.strategyName === appendIncoming.strategy.strategyName, "Empty draft must adopt incoming strategy fields");
 
+// Cross-card action copy keeps business content, allocates a fresh internal ID,
+// and drops the edge binding because it belongs to the source card's edges.
+const copyBase = designer.normalizeDocument(readJson("examples/contracts/strategy-flow-input-0.8-no-track.json"));
+const copyBaseSnapshot = clone(copyBase);
+const copyStrategy = designer.copyActionsToNode(copyBase, {
+  nodeId: "n3",
+  actions: [{kind: "strategyAction", value: copyBase.strategyActions[0]}],
+});
+assert(copyStrategy.ok, "Copying a strategy action must succeed");
+assert(copyStrategy.actions.length === 1 && copyStrategy.actions[0].kind === "strategyAction", "Copy must report the created strategy action");
+const copiedStrategy = copyStrategy.actions[0].value;
+assert(copiedStrategy.localId === "sa2", "Copy must allocate the next free sa ID");
+assert(copiedStrategy.nodeId === "n3", "Copy must attach the action to the target card");
+assert(copiedStrategy.outgoingEdgeId === "", "Copy must drop the source card's edge binding");
+for (const key of ["judge", "touchScenes", "touchMethods", "theme", "goal", "hook", "copy", "hasLink", "metrics"]) {
+  assert(JSON.stringify(copiedStrategy[key]) === JSON.stringify(copyBase.strategyActions[0][key]), `Copy must preserve strategy action ${key}`);
+}
+assert(copyStrategy.document.strategyActions.length === copyBase.strategyActions.length + 1, "Copy must append instead of replace");
+assert(JSON.stringify(copyBase) === JSON.stringify(copyBaseSnapshot), "Copy must not mutate the source document");
+assert(
+  JSON.stringify(designer.validateDocument(copyStrategy.document).errors) === JSON.stringify(designer.validateDocument(copyBase).errors),
+  "Copying a strategy action must not add validation errors",
+);
+const copyRoundTrip = designer.normalizeDocument(designer.toExportDocument(copyStrategy.document));
+assert(JSON.stringify(copyRoundTrip.strategyActions) === JSON.stringify(designer.normalizeDocument(copyStrategy.document).strategyActions), "Copied strategy actions must survive export round-trip");
+
+const copyProcess = designer.copyActionsToNode(copyBase, {
+  nodeId: "n1",
+  actions: [{kind: "processAction", value: copyBase.processActions.find(item => item.localId === "pa1")}],
+});
+assert(copyProcess.ok, "Copying a process action must succeed");
+const copiedProcess = copyProcess.actions[0].value;
+assert(copiedProcess.localId === "pa2", "Copy must allocate the next free pa ID");
+assert(copiedProcess.nodeId === "n1" && copiedProcess.outgoingEdgeId === "", "Process action copy must attach to the target card without the old edge binding");
+assert(JSON.stringify(copiedProcess.metrics) === JSON.stringify(copyBase.processActions.find(item => item.localId === "pa1").metrics), "Copy must preserve process action metrics");
+
+// Clipboard snapshots may reference IDs that were deleted or reused since the
+// copy, so the operation must duplicate the passed value, never re-read it.
+const staleClipboardDocument = designer.normalizeDocument(copyBase);
+staleClipboardDocument.strategyActions[0].theme = "被改过的主题";
+const staleCopy = designer.copyActionsToNode(staleClipboardDocument, {
+  nodeId: "n3",
+  actions: [{kind: "strategyAction", value: copyBase.strategyActions[0]}],
+});
+assert(staleCopy.ok && staleCopy.actions[0].value.theme === copyBase.strategyActions[0].theme, "Copy must duplicate the passed snapshot instead of re-reading a same-ID action");
+
+const copyIdRun = designer.copyActionsToNode(copyStrategy.document, {
+  nodeId: "n3",
+  actions: [{kind: "strategyAction", value: copyStrategy.document.strategyActions[0]}],
+});
+assert(copyIdRun.ok && copyIdRun.actions[0].value.localId === "sa3", "Repeated copies must keep allocating unique IDs");
+assert(new Set(copyIdRun.document.strategyActions.map(item => item.localId)).size === copyIdRun.document.strategyActions.length, "Copied action IDs must stay unique");
+
+const copyToClassification = designer.copyActionsToNode(copyBase, {
+  nodeId: "n0",
+  actions: [{kind: "strategyAction", value: copyBase.strategyActions[0]}],
+});
+assert(!copyToClassification.ok && copyToClassification.message.includes("对象分类"), "Copying a strategy action onto a classification card must be blocked");
+assert(!designer.copyActionsToNode(copyBase, {nodeId: "missing", actions: [{kind: "strategyAction", value: copyBase.strategyActions[0]}]}).ok, "Copying to a missing card must fail");
+assert(!designer.copyActionsToNode(copyBase, {nodeId: "n3", actions: []}).ok, "Copying without actions must fail");
+
 // Taxonomy codes are business input: collisions must block export, never be
 // merged away silently.
 const taxonomyAppendSource = {
