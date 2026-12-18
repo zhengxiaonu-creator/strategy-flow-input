@@ -5,8 +5,44 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const {spawn} = require("node:child_process");
+const {version} = require("../package.json");
 
 const args = process.argv.slice(2);
+const subcommand = args[0];
+
+const USAGE = `Usage: strategy-flow-input [options]
+       strategy-flow-input validate <design.json> [--metadata <path>] --json
+       strategy-flow-input export-bundle --design <path> --metadata <path> --out <dir>
+
+Options:
+  --host <host>   Listen host (default: 127.0.0.1)
+  --port <port>   Listen port (default: 4173)
+  --open          Open the designer in the default browser
+  --help          Show this help
+
+Subcommands:
+  validate        Validate a design file with the editor's validator and print a JSON envelope
+  export-bundle   Write design.json + metadata.json + manifest.json into a new or empty directory
+
+Environment:
+  HOST            Default listen host
+  PORT            Default listen port
+`;
+
+if (subcommand === "validate" || subcommand === "export-bundle") {
+  // Bundle-protocol subcommands never start the static server. They print one
+  // JSON envelope and exit 0/1; see contracts/strategy-flow-input-cli-*.
+  const {run} = require("./strategy-flow-input-cli");
+  const result = run(subcommand, args.slice(1));
+  if (result.usageError) {
+    console.error(result.usageError);
+    console.error(USAGE);
+    process.exit(2);
+  }
+  process.stdout.write(`${JSON.stringify(result.envelope, null, 2)}\n`);
+  process.exit(result.exitCode);
+}
+
 const options = {
   host: process.env.HOST || "127.0.0.1",
   port: Number(process.env.PORT || 4173),
@@ -16,18 +52,7 @@ const options = {
 for (let index = 0; index < args.length; index += 1) {
   const argument = args[index];
   if (argument === "--help" || argument === "-h") {
-    console.log(`Usage: strategy-flow-input [options]
-
-Options:
-  --host <host>   Listen host (default: 127.0.0.1)
-  --port <port>   Listen port (default: 4173)
-  --open          Open the designer in the default browser
-  --help          Show this help
-
-Environment:
-  HOST            Default listen host
-  PORT            Default listen port
-`);
+    console.log(USAGE);
     process.exit(0);
   } else if (argument === "--host") {
     options.host = args[++index];
@@ -91,7 +116,7 @@ server.on("error", error => {
 });
 server.listen(options.port, options.host, () => {
   const url = `http://${options.host === "0.0.0.0" ? "127.0.0.1" : options.host}:${options.port}`;
-  console.log(`strategy-flow-input 1.13.0 · strategy-flow-input/0.9`);
+  console.log(`strategy-flow-input ${version} · strategy-flow-input/0.9`);
   console.log(`Designer: ${url}`);
   console.log(`Press Ctrl+C to stop.`);
   if (!options.open) return;

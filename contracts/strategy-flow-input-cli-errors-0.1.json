@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "strategy-flow-input-cli-errors/0.1",
+  "description": "Stable error code registry for the strategy-flow-input CLI bundle protocol (validate / export-bundle). Codes are part of the contract: message text may change, codes may not. Every code here exits 1 and stdout stays a JSON envelope. A missing required flag (--design / --metadata / --out) is a usage error instead: usage is printed to stderr, the exit code is 2, and no envelope is emitted.",
+  "errors": [
+    {
+      "code": "E_BUNDLE_INPUT_MISSING",
+      "stage": "input",
+      "exitCode": 1,
+      "retryable": false,
+      "description": "validate 的设计文件路径未提供，或输入文件不存在、不可读。缺 --design / --metadata / --out 属于用法错误（exit 2，无信封），不使用本码。"
+    },
+    {
+      "code": "E_BUNDLE_INPUT_INVALID",
+      "stage": "input",
+      "exitCode": 1,
+      "retryable": false,
+      "description": "输入文件不是 JSON 对象，或未通过设计器 validateDocument 校验；errors[] 保留设计器原始错误码与 JSON path。"
+    },
+    {
+      "code": "E_BUNDLE_OUT_DIR_INVALID",
+      "stage": "output",
+      "exitCode": 1,
+      "retryable": false,
+      "description": "--out 目录已存在且非空、不是目录，或无法创建 / 写入。缺 --out 属于用法错误（exit 2，无信封），不使用本码。"
+    }
+  ]
+}

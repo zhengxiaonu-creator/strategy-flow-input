@@ -25,11 +25,11 @@
             <button class="btn" id="importMenuBtn" type="button" aria-haspopup="true" aria-expanded="false">导入</button>
             <div class="more-menu import-menu" id="importMenu" hidden>
               <button class="btn" id="importBtn" type="button" title="导入 strategy-flow-input Design JSON">导入 Design</button>
+              <button class="btn" id="appendBtn" type="button" title="追加 Design JSON 到当前画布，保留已有内容">追加 Design</button>
               <button class="btn" id="importMetadataBtn" type="button" title="导入 Metadata Companion JSON">导入元数据</button>
             </div>
           </div>
           <button class="btn" id="openRegistrationDrawerBtn" type="button">本策略注册信息</button>
-          <button class="btn" id="openAgentDrawerBtn" type="button">Agent 草稿</button>
           <button class="btn primary" id="openExportDrawerBtn" type="button">导出</button>
       </div>
       <div class="utility-actions">
@@ -51,8 +51,8 @@
           <button class="btn ghost" id="undoBtn" type="button" title="撤销（Ctrl/⌘ + Z）">撤销</button>
           <button class="btn ghost" id="redoBtn" type="button" title="重做（Ctrl/⌘ + Shift + Z）">重做</button>
           <button class="btn" id="saveDraftBtn" type="button" title="把当前草稿保存到本机浏览器">保存草稿</button>
-          <button class="btn ghost" id="copySelectionBtn" type="button" title="复制选中卡片 / 流转规则（Ctrl/⌘ + C）">复制选中</button>
-          <button class="btn ghost" id="pasteSelectionBtn" type="button" title="粘贴（Ctrl/⌘ + V）">粘贴</button>
+          <button class="btn ghost" id="copySelectionBtn" type="button" title="复制选中卡片 / 流转规则 / 动作（Ctrl/⌘ + C）">复制选中</button>
+          <button class="btn ghost" id="pasteSelectionBtn" type="button" title="粘贴（Ctrl/⌘ + V）；动作剪贴板粘贴到当前选中的流程卡片">粘贴</button>
           <button class="btn danger ghost" id="deleteSelectionBtn" type="button" title="删除选中对象（Delete）">删除选中</button>
           <button class="btn ghost" id="loadExampleBtn" type="button">加载示例</button>
           <button class="btn ghost" id="resetBtn" type="button">清空草稿</button>
@@ -61,9 +61,8 @@
       </div>
       <span class="save-status" id="saveStatus" role="status">自动保存已开启</span>
       <input id="importFile" type="file" accept=".json,application/json">
+      <input id="appendFile" type="file" accept=".json,application/json">
       <input id="importMetadataFile" type="file" accept=".json,application/json">
-      <input id="agentDraftFile" type="file" accept=".json,application/json">
-      <input id="agentCorpusFile" type="file" accept=".json,application/json">
     </div>
   </header>
 
@@ -224,35 +223,6 @@
     </div>
   </section>
 
-  <section class="export-drawer agent-drawer" id="agentDrawer" hidden aria-label="Agent 草稿审查">
-    <div class="export-drawer-head">
-      <div>
-        <b>Agent 草稿审查</b>
-        <small>证据待办不阻断导入；请在编辑器中人工裁决，导出时校验输出契约。</small>
-      </div>
-      <button class="btn ghost small" id="closeAgentDrawerBtn" type="button">关闭</button>
-    </div>
-    <div class="agent-summary" id="agentDraftMeta">尚未导入草稿。先用 strategy-agent generate-draft 生成，再导入此处审查。</div>
-    <div class="agent-actions">
-      <button class="btn small" id="agentLoadDraftBtn" type="button">导入草稿 JSON</button>
-      <button class="btn small" id="agentLoadCorpusBtn" type="button">导入证据库 JSON</button>
-      <button class="btn primary small" id="agentImportCandidateBtn" type="button" disabled>导入编辑器</button>
-    </div>
-    <div class="agent-grid">
-      <article>
-        <b>字段来源</b>
-        <div class="agent-item-list" id="agentProvenanceList"></div>
-      </article>
-      <article>
-        <b>待确认问题</b>
-        <div class="agent-item-list" id="agentQuestionList"></div>
-      </article>
-      <article>
-        <b>证据预览</b>
-        <div class="agent-evidence-view" id="agentEvidenceView">点击字段来源中的 evidenceId 查看原文片段。</div>
-      </article>
-    </div>
-  </section>
 
   <section class="bottom-panel">
     <div class="panel-tabs">

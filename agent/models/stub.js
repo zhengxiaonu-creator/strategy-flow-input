@@ -52,6 +52,187 @@ function columnValue(columns, row, patterns, fallback = PENDING) {
   return index >= 0 && row[index] ? row[index] : fallback;
 }
 
+// Campaign documents (活动方案) carry module × condition × benefit tables
+// instead of a time × executor × state flow table. Everything extracted here
+// cites the source fragment; untouched fields stay 待确认.
+function campaignFacts(corpus) {
+  const fragments = corpus.fragments;
+  const titleFragment = fragments.slice(0, 5).find(fragment =>
+    fragment.fragmentType === "paragraph"
+    && fragment.text.trim().length >= 4
+    && fragment.text.trim().length <= 30
+    && !/[。：:，,；;！!？?…、]/.test(fragment.text)
+    && !/^(活动时间|活动对象|活动内容|表\s*\d|图\s*\d|[一二三四五六七八九十]+[、.])/.test(fragment.text.trim()));
+  const periodFragment = fragments.find(fragment => /活动时间\s*[：:]/.test(fragment.text));
+  const periodMatch = periodFragment?.text.match(/活动时间\s*[：:]\s*([0-9]{4}[0-9.\-/年月日]+)\s*[-—~至]\s*([0-9]{4}[0-9.\-/年月日]+)/);
+  const audienceIndex = fragments.findIndex(fragment => /^活动对象\s*[：:]?$/.test(fragment.text.trim()));
+  const audienceFragment = audienceIndex >= 0 ? fragments[audienceIndex + 1] : null;
+  const moduleTable = fragments.find(fragment =>
+    ["table", "sheet"].includes(fragment.fragmentType)
+    && fragment.table?.columns?.some(column => /模块/.test(column))
+    && fragment.table.columns.some(column => /条件|达标/.test(column))
+    && fragment.table.rows?.length) ?? null;
+  return {
+    titleFragment,
+    periodFragment,
+    periodStart: periodMatch?.[1] ?? null,
+    periodEnd: periodMatch?.[2] ?? null,
+    audienceFragment,
+    moduleTable,
+  };
+}
+
+// Touch-plan sheets (节点 × 发送条件 × 话术/文案) are messaging strategies:
+// each row is both a timeline card and a strategy action with real copy.
+function touchPlanTable(corpus) {
+  return corpus.fragments.find(fragment =>
+    ["table", "sheet"].includes(fragment.fragmentType)
+    && fragment.table?.columns?.some(column => /节点|阶段/.test(column))
+    && fragment.table.columns.some(column => /发送条件|触发条件/.test(column))
+    && fragment.table.columns.some(column => /话术|文案|内容/.test(column))
+    && fragment.table.rows?.length
+  ) ?? null;
+}
+
+function buildTouchPlanGraph(table, evidenceId) {
+  const rows = table.rows.filter(row => columnText(table, row, /节点|阶段/));
+  const nodes = [];
+  const edges = [];
+  const strategyActions = [];
+  rows.forEach((row, index) => {
+    const stage = columnText(table, row, /节点|阶段/);
+    const condition = columnText(table, row, /发送条件|触发条件/);
+    const theme = columnText(table, row, /话术主题|话术|主题/);
+    const goal = columnText(table, row, /核心目标|目标/);
+    const copy = columnText(table, row, /文案|话术内容|内容/);
+    const linkFlag = columnText(table, row, /是否带链接|带链接/);
+    const localId = `n${index}`;
+    nodes.push({
+      localId,
+      nodeType: index === 0 ? "entry" : index === rows.length - 1 ? "outcome" : "process",
+      time: stage,
+      executor: PENDING,
+      columnId: "c1",
+      sortOrder: (index + 1) * 10,
+      subject: {type: "customer", name: PENDING, state: condition || PENDING},
+      layout: {x: 80 + index * 360, y: 160},
+    });
+    if (index > 0) {
+      edges.push({
+        localId: `e${index - 1}`,
+        from: `n${index - 1}`,
+        to: localId,
+        edgeType: "state_transition",
+        actorBehavior: {time: stage, action: PENDING, status: "executed"},
+        subjectBehavior: {time: stage, action: PENDING, status: "happened"},
+        confirmed: false,
+        mutexGroup: `g${index}`,
+        overwriteSource: false,
+        label: PENDING,
+      });
+    }
+    strategyActions.push({
+      localId: `sa${index}`,
+      nodeId: localId,
+      outgoingEdgeId: index < rows.length - 1 ? `e${index}` : "",
+      ...(condition ? {judge: condition} : {}),
+      ...(theme ? {theme} : {}),
+      ...(goal ? {goal} : {}),
+      ...(copy ? {copy} : {}),
+      ...(/^是/.test(linkFlag) ? {hasLink: true} : /^否/.test(linkFlag) ? {hasLink: false} : {}),
+    });
+  });
+  return {kind: "touch-plan", columns: [{localId: "c1", sortOrder: 10}], nodes, edges, strategyActions, processActions: [], evidenceId};
+}
+
+function buildCampaignGraph({facts, audience}) {
+  const {moduleTable, periodStart, periodEnd} = facts;
+  const table = moduleTable.table;
+  const rows = table.rows.filter(row => columnText(table, row, /模块/));
+  const nodes = [{
+    localId: "n0",
+    nodeType: "entry",
+    time: periodStart ?? PENDING,
+    executor: PENDING,
+    columnId: "c1",
+    sortOrder: 10,
+    subject: {type: "customer", name: audience, state: PENDING},
+    layout: {x: 80, y: 160},
+  }];
+  const edges = [];
+  const strategyActions = [];
+  rows.forEach((row, index) => {
+    const module = columnText(table, row, /模块/);
+    const condition = columnText(table, row, /条件|达标/);
+    const benefit = columnText(table, row, /权益|奖励|权益内容/);
+    const node = {
+      localId: `n${index + 1}`,
+      nodeType: "process",
+      time: module,
+      executor: PENDING,
+      columnId: "c1",
+      sortOrder: (index + 2) * 10,
+      subject: {type: "customer", name: audience, state: condition || PENDING},
+      layout: {x: 430, y: 120 + index * 220},
+    };
+    nodes.push(node);
+    edges.push({
+      localId: `e${index * 2}`,
+      from: "n0",
+      to: node.localId,
+      edgeType: "state_transition",
+      actorBehavior: {time: module, action: PENDING, status: "executed"},
+      subjectBehavior: {time: module, action: PENDING, status: "happened"},
+      confirmed: false,
+      mutexGroup: `g${index * 2 + 1}`,
+      overwriteSource: false,
+      label: PENDING,
+    });
+    edges.push({
+      localId: `e${index * 2 + 1}`,
+      from: node.localId,
+      to: "n-out",
+      edgeType: "state_transition",
+      actorBehavior: {time: module, action: PENDING, status: "executed"},
+      subjectBehavior: {time: module, action: PENDING, status: "happened"},
+      confirmed: false,
+      mutexGroup: `g${index * 2 + 2}`,
+      overwriteSource: false,
+      label: PENDING,
+    });
+    strategyActions.push({
+      localId: `sa${index}`,
+      nodeId: node.localId,
+      outgoingEdgeId: `e${index * 2 + 1}`,
+      ...(condition ? {judge: condition} : {}),
+      ...(module ? {theme: module, goal: module} : {}),
+      ...(benefit ? {hook: benefit} : {}),
+    });
+  });
+  nodes.push({
+    localId: "n-out",
+    nodeType: "outcome",
+    time: periodEnd ?? PENDING,
+    executor: PENDING,
+    columnId: "c1",
+    sortOrder: (rows.length + 2) * 10,
+    subject: {type: "customer", name: audience, state: PENDING},
+    layout: {x: 900, y: 160},
+  });
+  return {kind: "campaign", columns: [{localId: "c1", sortOrder: 10}], nodes, edges, strategyActions, processActions: [], evidenceId: moduleTable.evidenceId};
+}
+
+function columnText(table, row, pattern) {
+  const index = table.columns.findIndex(column => pattern.test(column));
+  const value = index >= 0 ? String(row[index] ?? "").trim() : "";
+  return value && value !== PENDING ? value : "";
+}
+
+function normalizeDate(value) {
+  const match = String(value).match(/(\d{4})[.\-/年](\d{1,2})[.\-/月](\d{1,2})/);
+  return match ? `${match[1]}-${match[2].padStart(2, "0")}-${match[3].padStart(2, "0")}` : "";
+}
+
 function buildGraphFromTable(table, evidenceId) {
   const nodes = [];
   const edges = [];
@@ -140,13 +321,26 @@ function generateDraft({corpus, corpusFingerprint, taxonomy, draftId, caseId, re
     openQuestions.push({target, questionId: `q-${String(questionIndex).padStart(3, "0")}`, pointer, question: text, evidenceRefs});
   };
   const mark = (target, pointer, status, evidenceRefs, confidence) => {
+    if (provenance.some(item => (item.target ?? "design") === target && item.pointer === pointer)) return;
     const entry = {target, pointer, status, evidenceRefs: evidenceRefs ?? []};
     if (typeof confidence === "number") entry.confidence = confidence;
     provenance.push(entry);
   };
+  // Any 待确认 leaf is by definition unevidenced. Walk the candidate instead
+  // of hardcoding pointers so every graph shape stays contract-clean.
+  const markPendingLeaves = (value, pointer) => {
+    if (value === PENDING) return mark("design", pointer, "missing");
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => markPendingLeaves(item, `${pointer}/${index}`));
+    } else if (value && typeof value === "object") {
+      for (const key of Object.keys(value)) markPendingLeaves(value[key], `${pointer}/${key}`);
+    }
+  };
 
   const heading = firstFragment(corpus, fragment => fragment.fragmentType === "heading" || fragment.fragmentType === "slide");
-  const strategyName = heading?.text ?? PENDING;
+  const facts = campaignFacts(corpus);
+  const nameFragment = facts.titleFragment ?? heading ?? null;
+  const strategyName = nameFragment?.text?.trim() ?? PENDING;
   const owner = matchPerson(corpus, "负责人|策略负责人");
   const submitter = matchPerson(corpus, "提交人");
 
@@ -168,13 +362,41 @@ function generateDraft({corpus, corpusFingerprint, taxonomy, draftId, caseId, re
   const freeTextTag = heading ? [{fieldCode: "strategySubtype", value: heading.text}] : [];
 
   const table = flowTable(corpus);
-  const graph = table ? buildGraphFromTable(table.table, table.evidenceId) : buildMinimalGraph();
-  if (graph.evidenceId) {
+  const touchPlan = touchPlanTable(corpus);
+  const audience = facts.audienceFragment?.text?.trim() ?? PENDING;
+  const graph = table
+    ? buildGraphFromTable(table.table, table.evidenceId)
+    : (touchPlan ? buildTouchPlanGraph(touchPlan.table, touchPlan.evidenceId) : null)
+    ?? (facts.moduleTable ? buildCampaignGraph({facts, audience}) : buildMinimalGraph());
+  if (graph.kind === "campaign" || graph.kind === "touch-plan") {
+    mark("design", "/nodes", "supported", [graph.evidenceId], 0.85);
+    mark("design", "/edges", "supported", [graph.evidenceId], 0.8);
+    mark("design", "/strategyActions", "supported", [graph.evidenceId], 0.8);
+    if (facts.periodStart) mark("design", "/nodes/0/time", "supported", [facts.periodFragment.evidenceId], 0.85);
+    if (facts.periodEnd) mark("design", `/nodes/${graph.nodes.length - 1}/time`, "supported", [facts.periodFragment.evidenceId], 0.85);
+    if (audience !== PENDING) mark("design", "/nodes/0/subject/name", "supported", [facts.audienceFragment.evidenceId], 0.85);
+    graph.nodes.slice(1, -1).forEach((node, index) => {
+      mark("design", `/nodes/${index + 1}/time`, "supported", [graph.evidenceId], 0.85);
+      if (node.subject.state !== PENDING) mark("design", `/nodes/${index + 1}/subject/state`, "supported", [graph.evidenceId], 0.8);
+    });
+    (graph.strategyActions ?? []).forEach((action, index) => {
+      if (action.judge) mark("design", `/strategyActions/${index}/judge`, "supported", [graph.evidenceId], 0.8);
+      if (action.hook) mark("design", `/strategyActions/${index}/hook`, "supported", [graph.evidenceId], 0.8);
+      if (action.theme) mark("design", `/strategyActions/${index}/theme`, "supported", [graph.evidenceId], 0.8);
+      if (action.goal) mark("design", `/strategyActions/${index}/goal`, "supported", [graph.evidenceId], 0.8);
+      if (action.copy) mark("design", `/strategyActions/${index}/copy`, "supported", [graph.evidenceId], 0.8);
+      if (typeof action.hasLink === "boolean") mark("design", `/strategyActions/${index}/hasLink`, "supported", [graph.evidenceId], 0.8);
+    });
+    graph.nodes.forEach((node, index) => {
+      if (graph.kind === "touch-plan" || index > 0 && index < graph.nodes.length - 1) {
+        if (node.time !== PENDING) mark("design", `/nodes/${index}/time`, "supported", [graph.evidenceId], 0.85);
+        if (node.subject.state !== PENDING) mark("design", `/nodes/${index}/subject/state`, "supported", [graph.evidenceId], 0.8);
+      }
+    });
+  } else if (graph.evidenceId) {
     mark("design", "/nodes", "supported", [graph.evidenceId], 0.85);
     mark("design", "/edges", "supported", [graph.evidenceId], 0.8);
   } else {
-    mark("design", "/nodes", "missing");
-    mark("design", "/edges", "missing");
     question("design", "/nodes", "材料中未找到可解析的流程表（需包含时间/阶段、执行人/负责人、状态列），流程需人工设计。");
   }
 
@@ -197,11 +419,12 @@ function generateDraft({corpus, corpusFingerprint, taxonomy, draftId, caseId, re
     columns: graph.columns,
     nodes: graph.nodes,
     edges: graph.edges,
-    strategyActions: [],
-    processActions: [],
+    strategyActions: graph.strategyActions ?? [],
+    processActions: graph.processActions ?? [],
   };
+  markPendingLeaves(candidate, "");
 
-  if (heading) mark("design", "/strategy/strategyName", "supported", [heading.evidenceId], 0.9);
+  if (nameFragment) mark("design", "/strategy/strategyName", "supported", [nameFragment.evidenceId], 0.9);
   else {
     mark("design", "/strategy/strategyName", "missing");
     question("design", "/strategy/strategyName", "材料中没有可作为策略名称的标题，请人工命名。");
@@ -220,12 +443,14 @@ function generateDraft({corpus, corpusFingerprint, taxonomy, draftId, caseId, re
   }
 
   const businessUnit = matchPerson(corpus, "团队|业务单位");
+  const coreHook = graph.kind === "campaign" ? (graph.strategyActions?.find(action => action.hook)?.hook ?? PENDING) : PENDING;
+  const effectiveFrom = facts.periodStart ? normalizeDate(facts.periodStart) : "";
   const registrationMetadataCandidate = {
     schemaVersion: "strategy-flow-registration-metadata/2.0",
     businessUnit: businessUnit?.value ?? PENDING,
     submitDate: "",
-    coreHook: PENDING,
-    effectiveFrom: "",
+    coreHook,
+    effectiveFrom,
     baselineVersion: "",
     triggerScenes: [],
   };
@@ -234,10 +459,15 @@ function generateDraft({corpus, corpusFingerprint, taxonomy, draftId, caseId, re
     mark("metadata", "/businessUnit", "missing");
     question("metadata", "/businessUnit", "材料中未识别提交团队，请人工确认。");
   }
+  if (coreHook !== PENDING) mark("metadata", "/coreHook", "supported", [graph.evidenceId], 0.8);
+  else mark("metadata", "/coreHook", "missing");
   mark("metadata", "/submitDate", "missing");
-  mark("metadata", "/effectiveFrom", "missing");
+  if (effectiveFrom) mark("metadata", "/effectiveFrom", "supported", [facts.periodFragment.evidenceId], 0.8);
+  else {
+    mark("metadata", "/effectiveFrom", "missing");
+    question("metadata", "/effectiveFrom", "生效日期需业务确认，格式 YYYY-MM-DD。");
+  }
   question("metadata", "/submitDate", "提交日期需业务确认，格式 YYYY-MM-DD。");
-  question("metadata", "/effectiveFrom", "生效日期需业务确认，格式 YYYY-MM-DD。");
 
   return {
     schemaVersion: "strategy-agent-strategy-draft/0.1",

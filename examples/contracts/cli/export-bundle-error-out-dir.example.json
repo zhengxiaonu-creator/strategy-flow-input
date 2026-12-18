@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "strategy-flow-input-cli/0.1",
+  "command": "export-bundle",
+  "status": "error",
+  "errors": [
+    {
+      "code": "E_BUNDLE_OUT_DIR_INVALID",
+      "message": "输出目录已存在且非空：/tmp/strategy-bundle-example"
+    }
+  ]
+}

@@ -692,6 +692,285 @@
     return { code, message, path };
   }
 
+  // Append-import keeps the current canvas untouched and merges an uploaded
+  // design into it. localId is a UI reference (never business input), so
+  // collisions are resolved by renaming the incoming side and remapping every
+  // internal reference. Business input (taxonomy codes, strategy fields) is
+  // never renamed: real conflicts must stay visible through validation.
+  const MERGE_STRATEGY_FIELDS = [
+    ["strategyName", "策略名称"],
+    ["strategyId", "策略ID"],
+    ["registrationCaseId", "注册案例ID"],
+    ["paradigm", "策略范式"],
+    ["owner", "负责人"],
+    ["submitter", "提交人"],
+    ["version", "版本号"],
+    ["versionStatus", "版本状态"],
+  ];
+
+  function appendDocuments(currentValue, incomingValue) {
+    const current = normalizeDocument(currentValue);
+    const incoming = normalizeDocument(incomingValue);
+    const warnings = [];
+    const renames = [];
+
+    const currentIsEmpty = !current.nodes.length && !current.edges.length
+      && !current.strategyActions.length && !current.processActions.length;
+
+    const mergedStrategy = {...current.strategy};
+    MERGE_STRATEGY_FIELDS.forEach(([field, label]) => {
+      const incomingValue = clean(incoming.strategy[field]);
+      const currentFieldValue = clean(mergedStrategy[field]);
+      const emptyDefaultValue = currentIsEmpty
+        && currentFieldValue === clean(defaultDocument().strategy[field]);
+      if (incomingValue && (!currentFieldValue || emptyDefaultValue)) {
+        mergedStrategy[field] = incomingValue;
+      } else if (incomingValue && currentFieldValue && incomingValue !== currentFieldValue) {
+        warnings.push(issue(
+          "MERGE_STRATEGY_FIELD_CONFLICT",
+          `追加 Design 的${label}与当前草稿不一致（${incomingValue} ≠ ${currentFieldValue}）；保留当前值`,
+          `strategy.${field}`,
+        ));
+      }
+    });
+
+    const mergedTrackMode = currentIsEmpty ? incoming.trackMode : current.trackMode;
+    if (!currentIsEmpty && incoming.trackMode !== current.trackMode) {
+      warnings.push(issue(
+        "MERGE_STRATEGY_FIELD_CONFLICT",
+        incoming.trackMode
+          ? "追加 Design 启用了业务主线 Track；当前草稿未启用，追加卡片的 Track 归属在导出时会被丢弃"
+          : "追加 Design 未启用业务主线 Track；当前草稿已启用，追加卡片需要人工补 Track 归属",
+        "trackMode",
+      ));
+    }
+
+    // Columns and tracks first: node references must point at the merged ids.
+    const mergedColumns = current.columns.map(column => ({...column}));
+    const columnMap = new Map();
+    incoming.columns.forEach(column => {
+      const clone = {...column};
+      if (mergedColumns.some(item => item.localId === clone.localId)) {
+        const renamed = nextAutomaticId("c", mergedColumns);
+        renames.push({kind: "column", from: clone.localId, to: renamed});
+        clone.localId = renamed;
+      }
+      clone.sortOrder = nextSortOrder(mergedColumns);
+      mergedColumns.push(clone);
+      columnMap.set(column.localId, clone.localId);
+    });
+
+    const mergedTracks = current.tracks.map(track => ({...track}));
+    const trackMap = new Map();
+    if (mergedTrackMode) {
+      incoming.tracks.forEach(track => {
+        const clone = {...track};
+        if (mergedTracks.some(item => item.localId === clone.localId)) {
+          const renamed = nextAutomaticId("t", mergedTracks);
+          renames.push({kind: "track", from: clone.localId, to: renamed});
+          clone.localId = renamed;
+        }
+        clone.sortOrder = nextSortOrder(mergedTracks);
+        mergedTracks.push(clone);
+        trackMap.set(track.localId, clone.localId);
+      });
+    }
+
+    // Shift incoming cards to the right of everything already on canvas;
+    // layout is presentation-only, so this never changes business semantics.
+    const currentMaxX = current.nodes.length
+      ? Math.max(...current.nodes.map(node => node.layout.x))
+      : null;
+    const incomingMinX = incoming.nodes.length
+      ? Math.min(...incoming.nodes.map(node => node.layout.x))
+      : 0;
+    const layoutOffset = currentMaxX === null
+      ? 0
+      : Math.max(currentMaxX + 320 - incomingMinX, 0);
+
+    const mergedNodes = current.nodes.map(node => ({
+      ...node,
+      subject: {...node.subject},
+      layout: {...node.layout},
+    }));
+    const nodeMap = new Map();
+    incoming.nodes.forEach(node => {
+      const clone = {...node, subject: {...node.subject}, layout: {...node.layout}};
+      if (mergedNodes.some(item => item.localId === clone.localId)) {
+        const renamed = nextAutomaticId("n", mergedNodes);
+        renames.push({kind: "node", from: clone.localId, to: renamed});
+        clone.localId = renamed;
+      }
+      clone.columnId = columnMap.get(clone.columnId) || clone.columnId;
+      if (clone.trackId !== undefined) clone.trackId = trackMap.get(clone.trackId) || clone.trackId;
+      clone.sortOrder = nextSortOrder(mergedNodes.filter(item => item.columnId === clone.columnId));
+      clone.layout = {...clone.layout, x: clone.layout.x + layoutOffset};
+      mergedNodes.push(clone);
+      nodeMap.set(node.localId, clone.localId);
+    });
+
+    const mergedEdges = current.edges.map(edge => ({
+      ...edge,
+      actorBehavior: {...edge.actorBehavior},
+      subjectBehavior: {...edge.subjectBehavior},
+      layout: {...edge.layout},
+    }));
+    const edgeMap = new Map();
+    incoming.edges.forEach(edge => {
+      const clone = {
+        ...edge,
+        actorBehavior: {...edge.actorBehavior},
+        subjectBehavior: {...edge.subjectBehavior},
+        layout: {...edge.layout},
+      };
+      if (mergedEdges.some(item => item.localId === clone.localId)) {
+        const renamed = nextAutomaticId("e", mergedEdges);
+        renames.push({kind: "edge", from: clone.localId, to: renamed});
+        clone.localId = renamed;
+      }
+      clone.from = nodeMap.get(clone.from) || clone.from;
+      clone.to = nodeMap.get(clone.to) || clone.to;
+      mergedEdges.push(clone);
+      edgeMap.set(edge.localId, clone.localId);
+    });
+
+    const mergedStrategyActions = current.strategyActions.map(item => ({...item}));
+    const mergedProcessActions = current.processActions.map(item => ({...item}));
+    const appendAction = (action, list, prefix) => {
+      const clone = {...action};
+      if ([...mergedStrategyActions, ...mergedProcessActions].some(item => item.localId === clone.localId)) {
+        const renamed = nextAutomaticId(prefix, [...mergedStrategyActions, ...mergedProcessActions]);
+        renames.push({kind: "action", from: clone.localId, to: renamed});
+        clone.localId = renamed;
+      }
+      clone.nodeId = nodeMap.get(clone.nodeId) || clone.nodeId;
+      clone.outgoingEdgeId = edgeMap.get(clone.outgoingEdgeId) || clone.outgoingEdgeId;
+      list.push(clone);
+    };
+    incoming.strategyActions.forEach(action => appendAction(action, mergedStrategyActions, "sa"));
+    incoming.processActions.forEach(action => appendAction(action, mergedProcessActions, "pa"));
+
+    // Taxonomy entries are business input: append them as-is so a code
+    // collision surfaces as TAG_CODE_DUPLICATE instead of being hidden.
+    const mergedTaxonomy = normalizeTaxonomy(current.taxonomy);
+    if (currentIsEmpty) mergedTaxonomy.schemaVersion = incoming.taxonomy.schemaVersion || mergedTaxonomy.schemaVersion;
+    if (incoming.taxonomy.schemaVersion !== mergedTaxonomy.schemaVersion) {
+      warnings.push(issue(
+        "MERGE_STRATEGY_FIELD_CONFLICT",
+        `追加 Design 的标签字典版本（${incoming.taxonomy.schemaVersion}）与当前草稿不一致；保留当前版本`,
+        "taxonomy.schemaVersion",
+      ));
+    }
+    Object.entries(mergedTaxonomy.selections).forEach(([fieldCode, values]) => {
+      mergedTaxonomy.selections[fieldCode] = [
+        ...values,
+        ...array(incoming.taxonomy.selections[fieldCode]).map(item => ({...item})),
+      ];
+    });
+    mergedTaxonomy.customTagProposals = [
+      ...mergedTaxonomy.customTagProposals,
+      ...incoming.taxonomy.customTagProposals.map(item => ({
+        ...item,
+        parentRef: item.parentRef === undefined ? undefined : (
+          item.parentRef === null ? null : {...item.parentRef}
+        ),
+      })),
+    ];
+    if (clean(incoming.taxonomy.strategySubtype) && !clean(mergedTaxonomy.strategySubtype)) {
+      mergedTaxonomy.strategySubtype = clean(incoming.taxonomy.strategySubtype);
+    } else if (clean(incoming.taxonomy.strategySubtype)
+      && clean(mergedTaxonomy.strategySubtype)
+      && clean(incoming.taxonomy.strategySubtype) !== clean(mergedTaxonomy.strategySubtype)) {
+      warnings.push(issue(
+        "MERGE_STRATEGY_FIELD_CONFLICT",
+        `追加 Design 的策略子类与当前草稿不一致（${clean(incoming.taxonomy.strategySubtype)} ≠ ${clean(mergedTaxonomy.strategySubtype)}）；保留当前值`,
+        "taxonomy.strategySubtype",
+      ));
+    }
+
+    // A 0.x incoming design loses display names / derived fields / legacy touch
+    // values while normalising. Those migration warnings are the only trace of
+    // that loss, so they must survive the append instead of being replaced by
+    // the current draft's record. The path prefix keeps the source visible and
+    // stops the issue list from focusing a same-index object in the merged doc.
+    const incomingMigrationIssues = incoming.migrationIssues.map(item => ({
+      ...item,
+      message: `追加 Design：${item.message}`,
+      path: `appendDesign:${item.path ?? ""}`,
+    }));
+    const incomingMigrationAudit = incoming.migrationAudit.map(item => ({
+      ...item,
+      message: `追加 Design：${item.message}`,
+      path: `appendDesign:${item.path ?? ""}`,
+    }));
+
+    const merged = {
+      schemaVersion: SCHEMA_VERSION,
+      sourceSchemaVersion: current.sourceSchemaVersion,
+      strategy: mergedStrategy,
+      taxonomy: mergedTaxonomy,
+      trackMode: mergedTrackMode,
+      tracks: mergedTracks,
+      columns: mergedColumns,
+      nodes: mergedNodes,
+      edges: mergedEdges,
+      strategyActions: mergedStrategyActions,
+      processActions: mergedProcessActions,
+      registrationMetadata: current.registrationMetadata,
+      migrationIssues: [...current.migrationIssues, ...incomingMigrationIssues, ...warnings],
+      migrationAudit: [...current.migrationAudit, ...incomingMigrationAudit],
+    };
+    ensureAutomaticLocalIds(merged);
+    return {
+      document: merged,
+      warnings,
+      renames,
+      counts: {
+        nodes: incoming.nodes.length,
+        edges: incoming.edges.length,
+        strategyActions: incoming.strategyActions.length,
+        processActions: incoming.processActions.length,
+      },
+    };
+  }
+
+  // Copying an action to another card duplicates business content only. The
+  // edge binding belongs to the source card's outgoing edges, so it is always
+  // dropped: validation requires edge.from === action.nodeId. Inherited facts
+  // (time, object state, executor, recipient) are re-derived from the target
+  // card at render time and never stored on the copy.
+  function copyActionsToNode(sourceValue, request) {
+    const source = normalizeDocument(sourceValue);
+    const nodeId = clean(request?.nodeId);
+    const target = source.nodes.find(node => node.localId === nodeId);
+    if (!target) return {ok: false, message: "目标流程卡片不存在"};
+    const entries = array(request?.actions).filter(item =>
+      item
+      && ["strategyAction", "processAction"].includes(item.kind)
+      && item.value
+      && typeof item.value === "object");
+    if (!entries.length) return {ok: false, message: "请先选择要复制的动作"};
+    if (target.nodeType === "classification" && entries.some(item => item.kind === "strategyAction")) {
+      return {ok: false, message: "对象分类卡片不能挂接客户触达内容"};
+    }
+    let nextDocument = source;
+    const actions = [];
+    [
+      ["strategyActions", "strategyAction", "sa", normalizeStrategyAction],
+      ["processActions", "processAction", "pa", normalizeProcessAction],
+    ].forEach(([collectionName, kind, prefix, normalize]) => {
+      const created = [];
+      entries.filter(item => item.kind === kind).forEach(item => {
+        const localId = nextAutomaticId(prefix, [...nextDocument[collectionName], ...created]);
+        created.push(normalize({...item.value, localId, nodeId, outgoingEdgeId: ""}));
+      });
+      if (!created.length) return;
+      nextDocument = {...nextDocument, [collectionName]: [...nextDocument[collectionName], ...created]};
+      created.forEach(value => actions.push({kind, value}));
+    });
+    return {ok: true, document: nextDocument, actions};
+  }
+
   function unknownKeys(value, allowed) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return [];
     const allowedSet = new Set(allowed);
@@ -1751,6 +2030,8 @@
     SUBJECT_STATUSES,
     defaultDocument,
     normalizeDocument,
+    appendDocuments,
+    copyActionsToNode,
     migrateDocument,
     validateDocument,
     validateRegistrationMetadata,
@@ -2513,10 +2794,13 @@
     }
 
     function copySelection() {
-      const entries = selectedEntries().filter(entry => ["node", "edge"].includes(entry.kind));
-      if (!entries.length) return toast("请先选择卡片或流转规则", true);
+      const entries = selectedEntries().filter(entry => ["node", "edge", "strategyAction", "processAction"].includes(entry.kind));
+      if (!entries.length) return toast("请先选择卡片、流转规则或动作", true);
       const nodeIds = new Set(entries.filter(item => item.kind === "node").map(item => item.id));
       const edgeIds = new Set(entries.filter(item => item.kind === "edge").map(item => item.id));
+      const actionIds = new Set(entries
+        .filter(item => ["strategyAction", "processAction"].includes(item.kind))
+        .map(item => item.id));
       const nodes = JSON.parse(JSON.stringify(documentState.nodes.filter(item => nodeIds.has(item.localId))));
       const nodeColumnIds = new Set(nodes.map(item => item.columnId));
       const columns = JSON.parse(JSON.stringify(documentState.columns.filter(item => nodeColumnIds.has(item.localId))));
@@ -2526,12 +2810,14 @@
         : [];
       const edges = JSON.parse(JSON.stringify(documentState.edges.filter(item => edgeIds.has(item.localId))));
       const strategyActions = JSON.parse(JSON.stringify(
-        documentState.strategyActions.filter(item => nodeIds.has(item.nodeId))
+        documentState.strategyActions.filter(item => nodeIds.has(item.nodeId) || actionIds.has(item.localId))
       ));
       const processActions = JSON.parse(JSON.stringify(
-        documentState.processActions.filter(item => nodeIds.has(item.nodeId))
+        documentState.processActions.filter(item => nodeIds.has(item.nodeId) || actionIds.has(item.localId))
       ));
-      if (!nodes.length && !edges.length) return toast("没有可复制的内容", true);
+      if (!nodes.length && !edges.length && !strategyActions.length && !processActions.length) {
+        return toast("没有可复制的内容", true);
+      }
       clipboard = {
         columns,
         tracks,
@@ -2544,11 +2830,36 @@
           y: Math.min(...nodes.map(item => item.layout.y)),
         } : { x: 0, y: 0 },
       };
-      toast(`已复制 ${nodes.length} 张卡片、${edges.length} 条流转规则`);
+      toast(`已复制 ${[
+        nodes.length ? `${nodes.length} 张卡片` : "",
+        edges.length ? `${edges.length} 条流转规则` : "",
+        strategyActions.length + processActions.length ? `${strategyActions.length + processActions.length} 条动作` : "",
+      ].filter(Boolean).join("、")}`);
     }
 
     function pasteClipboard() {
-      if (!clipboard?.nodes?.length && !clipboard?.edges?.length) return toast("剪贴板为空", true);
+      const clipboardNodes = clipboard?.nodes || [];
+      const clipboardEdges = clipboard?.edges || [];
+      const clipboardStrategyActions = clipboard?.strategyActions || [];
+      const clipboardProcessActions = clipboard?.processActions || [];
+      if (!clipboardNodes.length && !clipboardEdges.length
+        && !clipboardStrategyActions.length && !clipboardProcessActions.length) {
+        return toast("剪贴板为空", true);
+      }
+      // An action-only clipboard has no card to recreate, so it lands on the
+      // card selected right now. Card paste keeps its existing offset-clone flow.
+      if (!clipboardNodes.length && !clipboardEdges.length) {
+        const targetIds = selectedNodeIds();
+        if (targetIds.length !== 1) return toast("请先选中一张目标流程卡片", true);
+        copyActionsToTarget({
+          nodeId: targetIds[0],
+          actions: [
+            ...clipboardStrategyActions.map(value => ({ kind: "strategyAction", value })),
+            ...clipboardProcessActions.map(value => ({ kind: "processAction", value })),
+          ],
+        }, "paste-actions");
+        return;
+      }
       pushHistory("paste");
       const nodeMap = new Map();
       const edgeMap = new Map();
@@ -2635,6 +2946,25 @@
       ]);
       renderAll();
       toast(`已粘贴 ${nodes.length} 张卡片、${edges.length} 条流转规则`);
+    }
+
+    function copyActionsToTarget(request, historyKey = "copy-actions") {
+      const result = copyActionsToNode(documentState, request);
+      if (!result.ok) return toast(result.message, true);
+      pushHistory(historyKey);
+      documentState = result.document;
+      const entries = result.actions.map(item => ({ kind: item.kind, id: item.value.localId }));
+      setSelection(entries, entries[0] || null);
+      renderAll();
+      const labels = {
+        strategyAction: "条客户触达内容",
+        processAction: "条执行跟进动作",
+      };
+      const kinds = [...new Set(result.actions.map(item => item.kind))];
+      const summary = kinds.length === 1
+        ? `${result.actions.length} ${labels[kinds[0]]}`
+        : `${result.actions.length} 条动作`;
+      toast(`已复制 ${summary}到卡片 ${clean(request.nodeId)}`);
     }
 
     function renderColumns() {
@@ -3481,7 +3811,29 @@
           <button class="btn wide" type="button" data-action="add-strategy">新增客户触达内容</button>
           <button class="btn wide" type="button" data-action="add-process">新增执行跟进动作</button>
         </div>
+        ${nodeActionCopyBlock(node)}
       </div>`;
+    }
+
+    function nodeActionCopyBlock(node) {
+      const strategyActions = documentState.strategyActions.filter(item => item.nodeId === node.localId);
+      const processActions = documentState.processActions.filter(item => item.nodeId === node.localId);
+      const total = strategyActions.length + processActions.length;
+      const targets = documentState.nodes.filter(item => item.localId !== node.localId);
+      if (!total || !targets.length) return "";
+      return `<div class="field-section" style="margin-top:8px">
+        <h3>复制本卡片业务内容</h3>
+        <label class="field"><span>目标卡片</span><select data-copy-node-target="${escapeHtml(node.localId)}">${copyTargetOptionsHtml(targets)}</select></label>
+        <button class="btn wide" type="button" data-action="copy-node-actions" data-node-id="${escapeHtml(node.localId)}">复制 ${total} 条动作到该卡片</button>
+        <p class="field-help">把本卡片下的客户触达内容和执行跟进动作一起复制到目标卡片，生成新的系统编号，原动作不变；绑定的流转规则不随复制迁移。</p>
+      </div>`;
+    }
+
+    function copyTargetOptionsHtml(targets) {
+      return optionsHtml(
+        targets.map(item => [item.localId, `${item.localId}｜${item.executor || "执行人待确认"}｜${item.subject.name || "对象待确认"}`]),
+        targets[0].localId,
+      );
     }
 
     function renderEdgeInspector(edge) {
@@ -3521,6 +3873,18 @@
       const nodeOptions = documentState.nodes.map(node => [node.localId, `${node.executor || "执行人待确认"}｜${node.subject.name || "对象待确认"}｜${node.subject.state || "状态待确认"}`]);
       const edgeOptions = [["", "暂不绑定流转规则"], ...documentState.edges.filter(edge => edge.from === action.nodeId).map(edge => [edge.localId, `规则｜${edge.actorBehavior.action || "待确认"}`])];
       const node = documentState.nodes.find(item => item.localId === action.nodeId);
+      const copyTargets = documentState.nodes.filter(item => item.localId !== action.nodeId);
+      const copyTargetOptions = copyTargets.length
+        ? copyTargetOptionsHtml(copyTargets)
+        : '<option value="">没有其他流程卡片</option>';
+      const copyBlock = `<div class="side-block">
+        <h2 class="side-title">复制到其他流程卡片</h2>
+        <div class="inspector-form">
+          <label class="field"><span>目标卡片</span><select data-copy-target="${escapeHtml(action.localId)}"${copyTargets.length ? "" : " disabled"}>${copyTargetOptions}</select></label>
+          <button class="btn wide" type="button" data-action="copy-action" data-copy-kind="${escapeHtml(kind)}" data-copy-id="${escapeHtml(action.localId)}"${copyTargets.length ? "" : " disabled"}>复制到该卡片</button>
+          <p class="field-help">复制保留全部业务内容并生成新的系统编号，原动作不变。绑定的流转规则属于当前卡片的出边，不会随复制迁移，需要在副本上重新绑定。</p>
+        </div>
+      </div>`;
       if (kind === "strategyAction") {
         inspectorContent.innerHTML = `<div class="side-block primary">
           <div class="inspector-head"><div><b>客户触达内容</b><small>对客户说什么、用什么权益</small></div><button class="btn danger small" data-action="delete" type="button">删除</button></div>
@@ -3543,7 +3907,7 @@
             <div class="wide">${materialsField("素材", `strategyActions.${action.localId}.materials`, action.materials)}</div>
             <div class="wide">${metricsField("考察指标", `strategyActions.${action.localId}.metrics`, action.metrics)}</div>
           </div>
-        </div>`;
+        </div>${copyBlock}`;
       } else {
         inspectorContent.innerHTML = `<div class="side-block primary">
           <div class="inspector-head"><div><b>执行跟进动作</b><small>谁执行、执行什么、交给谁</small></div><button class="btn danger small" data-action="delete" type="button">删除</button></div>
@@ -3560,7 +3924,7 @@
             <div class="wide">${textareaField("具体执行动作", `processActions.${action.localId}.action`, action.action)}</div>
             <div class="wide">${metricsField("过程管理指标", `processActions.${action.localId}.metrics`, action.metrics)}</div>
           </div>
-        </div>`;
+        </div>${copyBlock}`;
       }
     }
 
@@ -3870,6 +4234,22 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       }
     }
 
+    function appendDesign(raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        const merged = appendDocuments(documentState, parsed);
+        pushHistory("append-import");
+        documentState = normalizeDocument(merged.document);
+        clearSelection();
+        renderAll();
+        const renameNote = merged.renames.length ? `，${merged.renames.length} 个 ID 自动改名` : "";
+        const warningNote = merged.warnings.length ? `，${merged.warnings.length} 条冲突警告` : "";
+        toast(`已追加 Design（${merged.counts.nodes} 节点 / ${merged.counts.edges} 连线）${renameNote}${warningNote}`);
+      } catch (error) {
+        toast(`追加导入失败：${error.message}`, true);
+      }
+    }
+
     function applyMetadataImport(raw, silent = false) {
       try {
         const parsed = JSON.parse(raw);
@@ -3983,6 +4363,13 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
           details.scrollIntoView({ block: "nearest" });
         }
       }
+    }
+
+    // data-copy-target / data-copy-node-target values are e2e anchors only;
+    // the app reads the selected <option> inside the same block. One helper
+    // keeps both copy entry points on the same lookup chain.
+    function selectedCopyTarget(button, scopeSelector, targetAttribute) {
+      return button.closest(scopeSelector)?.querySelector(`[${targetAttribute}]`)?.value || "";
     }
 
     function bindInspectorSurface(surface) {
@@ -4114,6 +4501,28 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       if (button.dataset.action === "delete") deleteSelected();
       if (button.dataset.action === "add-strategy") addStrategyAction();
       if (button.dataset.action === "add-process") addProcessAction();
+      if (button.dataset.action === "copy-action") {
+        const target = selectedCopyTarget(button, ".side-block", "data-copy-target");
+        const collection = button.dataset.copyKind === "strategyAction"
+          ? documentState.strategyActions
+          : documentState.processActions;
+        const action = collection.find(item => item.localId === button.dataset.copyId);
+        copyActionsToTarget({
+          nodeId: target || "",
+          actions: action ? [{ kind: button.dataset.copyKind, value: action }] : [],
+        });
+      }
+      if (button.dataset.action === "copy-node-actions") {
+        const nodeId = button.dataset.nodeId;
+        const target = selectedCopyTarget(button, ".field-section", "data-copy-node-target");
+        copyActionsToTarget({
+          nodeId: target || "",
+          actions: [
+            ...documentState.strategyActions.filter(item => item.nodeId === nodeId).map(value => ({ kind: "strategyAction", value })),
+            ...documentState.processActions.filter(item => item.nodeId === nodeId).map(value => ({ kind: "processAction", value })),
+          ],
+        });
+      }
       if (button.dataset.action === "add-proposal") addCustomTagProposal();
       if (button.dataset.action === "add-trigger-scene") addTriggerScene();
       if (button.dataset.action === "delete-proposal") {
@@ -4129,9 +4538,12 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       });
 
       surface.addEventListener("keydown", event => {
-        if (event.key === "Escape" && openTouchDropdown) {
+        if (event.key === "Escape" && openTouchDropdown && surface === inspector) {
           closeTouchDropdowns(true);
           event.preventDefault();
+          // Escape closes the dropdown only. Letting it bubble would also clear
+          // the canvas selection and blank the inspector that was just edited.
+          event.stopPropagation();
           return;
         }
         const trigger = event.target.closest("[data-touch-toggle]");
@@ -4611,6 +5023,13 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
         event.preventDefault();
         deleteSelected();
       } else if (event.key === "Escape") {
+        // A re-render can drop focus to <body> while a touch dropdown is still
+        // open; Escape should close that dropdown, not the object selection.
+        if (openTouchDropdown) {
+          closeTouchDropdowns(true);
+          event.preventDefault();
+          return;
+        }
         clearSelection();
         renderAll();
       }
@@ -4698,6 +5117,13 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       applyImport(await file.text());
       event.target.value = "";
     });
+    el("appendBtn").addEventListener("click", () => el("appendFile").click());
+    el("appendFile").addEventListener("change", async event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      appendDesign(await file.text());
+      event.target.value = "";
+    });
     el("importMetadataBtn").addEventListener("click", () => el("importMetadataFile").click());
     el("importMetadataFile").addEventListener("change", async event => {
       const file = event.target.files?.[0];
@@ -4745,90 +5171,46 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
     el("closeRegistrationDrawerBtn").addEventListener("click", () => {
       registrationDrawer.hidden = true;
     });
+    // The Agent drawer was removed: URL import is the single Agent entry and
+    // provenance stays in the draft JSON contract, not in a duplicate UI.
     let agentDraft = null;
-    let agentCorpus = null;
-    const agentEvidence = evidenceId => {
-      const fragment = agentCorpus?.fragments?.find(item => item.evidenceId === evidenceId);
-      if (!fragment) return `证据 ${evidenceId}：未导入证据库，无法预览原文。`;
-      return `【${fragment.evidenceId}】${fragment.fileId} · ${fragment.fragmentType}\n${fragment.text}`;
-    };
-    const renderAgentDrawer = () => {
-      const meta = el("agentDraftMeta");
-      const provenanceList = el("agentProvenanceList");
-      const questionList = el("agentQuestionList");
-      if (!agentDraft) {
-        meta.textContent = "尚未导入草稿。先用 strategy-agent generate-draft 生成，再导入此处审查。";
-        provenanceList.innerHTML = "";
-        questionList.innerHTML = "";
-        el("agentImportCandidateBtn").disabled = true;
+
+    // Closed loop entry: export-draft writes review files inside the served
+    // checkout, so ?agentDraft=&agentCorpus= can hydrate and apply the
+    // candidate without a manual file picker. Loading is atomic: if any fetch
+    // or contract parse fails, the current canvas state stays untouched.
+    async function loadAgentFromLocation() {
+      const params = new URLSearchParams(window.location.search);
+      const draftUrl = params.get("agentDraft");
+      const corpusUrl = params.get("agentCorpus");
+      if (!draftUrl && !corpusUrl) return;
+      if (window.location.protocol === "file:") {
+        toast("Agent 草稿 URL 导入需要通过本地服务打开编辑器", true);
         return;
       }
-      const gate = agentDraftGate(agentDraft);
-      meta.innerHTML = `草稿 <b>${escapeHtml(agentDraft.draftId)}</b> · ${agentCorpus ? "证据库已导入" : "证据库未导入"}`
-        + `<br>轻量审查：可导入编辑器 · 待办 × ${gate.warnings.length}`;
-      provenanceList.innerHTML = (agentDraft.provenance ?? []).map(item => `
-        <div class="agent-item">
-          <span class="agent-badge ${item.status}">${item.status}</span>
-          <code>${escapeHtml(item.target ?? "design")}${escapeHtml(item.pointer)}</code>
-          <span class="agent-refs">${(item.evidenceRefs ?? []).map(ref =>
-            `<button type="button" class="agent-ref" data-evidence-id="${escapeHtml(ref)}">${escapeHtml(ref)}</button>`).join(" ")}</span>
-        </div>`).join("") || "<p>无 provenance。</p>";
-      questionList.innerHTML = (agentDraft.openQuestions ?? []).map(question => `
-        <div class="agent-item">
-          <code>${escapeHtml(question.target ?? "design")}${escapeHtml(question.pointer)}</code>
-          <span>${escapeHtml(question.question)}</span>
-        </div>`).join("") || "<p>无待确认问题。</p>";
-      el("agentImportCandidateBtn").disabled = false;
-    };
-    el("openAgentDrawerBtn").addEventListener("click", () => {
-      el("agentDrawer").hidden = false;
-      renderAgentDrawer();
-    });
-    el("closeAgentDrawerBtn").addEventListener("click", () => {
-      el("agentDrawer").hidden = true;
-    });
-    el("agentLoadDraftBtn").addEventListener("click", () => el("agentDraftFile").click());
-    el("agentDraftFile").addEventListener("change", async event => {
-      const file = event.target.files?.[0];
-      if (!file) return;
       try {
-        const parsed = parseAgentDraft(JSON.parse(await file.text()));
+        if (!draftUrl) throw new Error("缺少 agentDraft 参数");
+        const draftResponse = await fetch(draftUrl, {cache: "no-store"});
+        if (!draftResponse.ok) throw new Error(`draft HTTP ${draftResponse.status}`);
+        const parsed = parseAgentDraft(await draftResponse.json());
         if (!parsed.ok) throw new Error(parsed.error);
+        let corpus = null;
+        if (corpusUrl) {
+          const corpusResponse = await fetch(corpusUrl, {cache: "no-store"});
+          if (!corpusResponse.ok) throw new Error(`corpus HTTP ${corpusResponse.status}`);
+          corpus = await corpusResponse.json();
+          if (corpus.schemaVersion !== "strategy-agent-evidence-corpus/0.1") {
+            throw new Error("证据库版本必须是 strategy-agent-evidence-corpus/0.1");
+          }
+        }
         agentDraft = parsed.draft;
-        renderAgentDrawer();
-        toast("Agent 草稿已加载");
+        applyImport(JSON.stringify(agentDraft.candidate), true);
+        applyMetadataImport(JSON.stringify(agentDraft.registrationMetadataCandidate), true);
+        toast(`Agent 草稿已通过 URL 导入编辑器；待办 × ${agentDraftGate(agentDraft).warnings.length}，请人工裁决`);
       } catch (error) {
-        toast(`Agent 草稿加载失败：${error.message}`, true);
+        toast(`Agent 草稿 URL 导入失败：${error.message}`, true);
       }
-      event.target.value = "";
-    });
-    el("agentLoadCorpusBtn").addEventListener("click", () => el("agentCorpusFile").click());
-    el("agentCorpusFile").addEventListener("change", async event => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      try {
-        const parsed = JSON.parse(await file.text());
-        if (parsed.schemaVersion !== "strategy-agent-evidence-corpus/0.1") throw new Error("证据库版本必须是 strategy-agent-evidence-corpus/0.1");
-        agentCorpus = parsed;
-        renderAgentDrawer();
-        toast("Agent 证据库已加载");
-      } catch (error) {
-        toast(`Agent 证据库加载失败：${error.message}`, true);
-      }
-      event.target.value = "";
-    });
-    el("agentProvenanceList").addEventListener("click", event => {
-      const button = event.target.closest("[data-evidence-id]");
-      if (!button) return;
-      el("agentEvidenceView").textContent = agentEvidence(button.dataset.evidenceId);
-    });
-    el("agentImportCandidateBtn").addEventListener("click", () => {
-      if (!agentDraft) return;
-      applyImport(JSON.stringify(agentDraft.candidate), true);
-      applyMetadataImport(JSON.stringify(agentDraft.registrationMetadataCandidate), true);
-      toast(`Agent 草稿已导入编辑器；待办 × ${agentDraftGate(agentDraft).warnings.length}，请人工裁决`);
-      el("agentDrawer").hidden = true;
-    });
+    }
     document.addEventListener("keydown", event => {
       if (event.key === "Escape" && !moreActionsMenu.hidden) {
         setMoreActions(false);
@@ -4836,7 +5218,6 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
       }
       if (event.key === "Escape" && !el("exportDrawer").hidden) el("exportDrawer").hidden = true;
       if (event.key === "Escape" && !registrationDrawer.hidden) registrationDrawer.hidden = true;
-      if (event.key === "Escape" && !el("agentDrawer").hidden) el("agentDrawer").hidden = true;
     });
 
     el("issueList").addEventListener("click", event => {
@@ -4961,6 +5342,7 @@ ${importCaseArgument}  --design ./${clean(documentState.strategy.strategyName) |
     if (!loadDraft()) documentState = sampleDocument();
     loadLayout();
     renderAll();
+    loadAgentFromLocation();
   }
 
   if (typeof window !== "undefined" && typeof document !== "undefined") {

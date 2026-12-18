@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "strategy-flow-input-cli/0.1",
+  "command": "validate",
+  "status": "ok",
+  "valid": true,
+  "designSchemaVersion": "strategy-flow-input/0.9",
+  "errors": [],
+  "warnings": [],
+  "hash": "1982c6fafdb4ae0f14f5e599bd6cb2e25ea4e5700a9b43280822bce382553908"
+}

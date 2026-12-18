@@ -1,3 +1,13 @@
+# Version 1.14.0 — 2026-12-17
+
+Release tag: `v1.14.0`
+
+- Merge the 2026-11-12 ~ 2026-11-28 local lineage into `origin/main`: `export-draft`, touch-plan extraction, campaign-document extraction, and `append-import` now ship from one `main` alongside the `strategy-flow-input/0.9` contract.
+- Add cross-card action copy: the inspector's "复制到其他流程卡片" copies a strategy or process action onto another flow card, "复制本卡片业务内容" copies every action mounted on the selected card, and `Ctrl/⌘ + C` / `Ctrl/⌘ + V` pastes copied actions onto the selected card. Copies keep the business content and get a fresh `sa` / `pa` ID; the source action and its edge binding stay untouched, and classification cards still reject strategy actions.
+- Add the `validate --json` CLI subcommand: validate a design file (optionally with its metadata file) without opening the browser, reusing the editor's `validateDocument`; stdout is a `strategy-flow-input-cli/0.1` JSON envelope and the exit code is 0 on valid input, 1 otherwise.
+- Add the `export-bundle` CLI subcommand: package the two browser-downloaded JSON files into a three-file bundle (`design.json` + `metadata.json` + `manifest.json` with per-file sha256 and byte counts); two bundles of the same input differ only in `bundledAt`.
+- Add the bundle protocol contracts (`strategy-flow-input-cli/0.1` envelopes, `strategy-flow-bundle/0.1` manifest, `E_BUNDLE_*` error registry) and `examples/contracts/cli/`.
+
 # Version 1.13.2 — 2026-12-16
 
 Release tag: `v1.13.2`
@@ -19,6 +29,42 @@ Release tag: `v1.13.0`
 - Upgrade the design contract to `strategy-flow-input/0.9`: optional free-text `action` and `materials` on `strategyActions[]`, editable in the inspector, no vocabulary.
 - 0.8 documents import as-is and upgrade to 0.9; 0.8 documents carrying the new keys are rejected.
 - Add 0.9 no-track / track-enabled examples and round-trip tests.
+
+> 以下 1.15.0 / 1.14.0 / 1.13.1 / 1.13.0 四条来自 2026-11-12 至 2026-11-28 的本地谱系（从未推送）。四个 tag 已于 2026-12-17 删除；合并后 `package.json` 的版本号为 1.14.0。
+
+# Version 1.15.0 — 2026-11-13
+
+Release tag: `v1.15.0`（已撤回）
+
+- Extract touch-plan sheets (节点 × 发送条件 × 话术主题/文案) into a filled timeline board: each row becomes a time-staged card plus a strategy action carrying verbatim copy, goal, theme, judge, and link flag.
+- Keep unevidenced fields (executor, audience name, touch taxonomy) visible as missing provenance instead of fabricating them.
+
+# Version 1.14.0 — 2026-11-13
+
+Release tag: `v1.14.0`（已撤回；合并后的 v1.14.0 另行发布）
+
+- Extract campaign documents into a filled board: module × condition × benefit tables become process cards plus evidence-cited strategy actions; title, audience, and activity period populate strategy facts and metadata (`effectiveFrom` normalizes the start date).
+- Replace hardcoded placeholder provenance with a dynamic `待确认` leaf walk so every graph shape surfaces its real gaps.
+- Remove the Agent draft drawer and its manual dual-file import; `?agentDraft=&agentCorpus=` URL import is now the single Agent entry, and provenance / openQuestions stay in the draft JSON contract.
+- Rename the agent E2E to `run-agent-url-import-e2e.js` and assert the removed drawer cannot regress.
+
+# Version 1.13.1 — 2026-11-13
+
+Release tag: `v1.13.1`（已撤回）
+
+- Fix offline stub draft generation for materials without a parsable flow table: the two placeholder cards stay, but provenance now marks each `待确认` leaf (`/nodes/0/time`, `/edges/0/label`, …) as missing instead of the array-level `/nodes` / `/edges` pointers that violated the missing/待确认 contract.
+- Add a prose-only regression test so table-less materials keep producing valid, editor-ready drafts.
+
+# Version 1.13.0 — 2026-11-12
+
+Release tag: `v1.13.0`（已撤回）
+
+> v1.11.0 / v1.12.0 were published on the parallel taxonomy lineage before it was merged back into `main`.
+
+- Add the `export-draft` strategy-agent command to write deterministic draft + corpus review files for the editor, with `E_EXPORT_DIR_INVALID`, request-id idempotency, hashes, and audit records.
+- Serve the closed review loop in the editor: `?agentDraft=&agentCorpus=` URL parameters atomically hydrate the Agent drawer and auto-apply the candidate to the canvas, while fetch or contract failures leave the current document untouched.
+- Rewrite the agent skill around the materials → draft JSON → local editor → human-adjudicated dual-JSON loop; token approval stays an optional audit path.
+- Report the designer server version from `package.json` instead of a stale hardcoded string.
 
 # Version 1.12.0 — 2026-10-19
 

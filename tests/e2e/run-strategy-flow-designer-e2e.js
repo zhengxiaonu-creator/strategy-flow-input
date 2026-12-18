@@ -361,6 +361,75 @@ let browser;
   assert.equal(true, processActionInspector.includes("接收对象（继承）"));
   assert.equal(await page.locator('[data-bind="processActions.pa1.executor"]').count(), 0);
   assert.equal(await page.locator('[data-bind="processActions.pa1.recipient"]').count(), 0);
+
+  // Copying an action onto another card keeps business content, allocates a new
+  // internal ID, and drops the source card's edge binding.
+  assert.equal(true, processActionInspector.includes("复制到其他流程卡片"));
+  const processCopySource = await page.evaluate(() => JSON.parse(document.getElementById("jsonOutput").value)
+    .processActions.find(item => item.localId === "pa1"));
+  await page.selectOption('[data-copy-target="pa1"]', "n3");
+  await page.click('[data-action="copy-action"][data-copy-id="pa1"]');
+  await page.waitForFunction(() => JSON.parse(document.getElementById("jsonOutput").value)
+    .processActions.some(item => item.nodeId === "n3"));
+  const processCopy = await page.evaluate(() => {
+    const design = JSON.parse(document.getElementById("jsonOutput").value);
+    return {
+      copies: design.processActions.filter(item => item.nodeId === "n3"),
+      source: design.processActions.find(item => item.localId === "pa1"),
+      total: design.processActions.length,
+    };
+  });
+  assert.equal(processCopy.total, 2);
+  assert.equal(processCopy.copies.length, 1);
+  assert.equal(processCopy.copies[0].localId !== "pa1", true);
+  assert.equal(processCopy.copies[0].outgoingEdgeId, "");
+  assert.equal(processCopy.copies[0].action, processCopySource.action);
+  assert.equal(processCopy.copies[0].scene, processCopySource.scene);
+  assert.equal(processCopy.source.nodeId, "n2");
+  assert.equal(true, (await page.locator("#inspector").innerText()).includes("执行跟进动作"));
+  await page.click("#moreActionsBtn");
+  await page.click("#undoBtn");
+  await page.waitForFunction(() => JSON.parse(document.getElementById("jsonOutput").value).processActions.length === 1);
+
+  // Keyboard clipboard: copy an action, select a target card, then paste.
+  await page.locator(".action-chip.process").click();
+  await page.keyboard.press("Control+c");
+  await page.click("#node-n1");
+  await page.keyboard.press("Control+v");
+  await page.waitForFunction(() => JSON.parse(document.getElementById("jsonOutput").value)
+    .processActions.some(item => item.nodeId === "n1"));
+  const pastedProcess = await page.evaluate(() => JSON.parse(document.getElementById("jsonOutput").value)
+    .processActions.filter(item => item.nodeId === "n1"));
+  assert.equal(pastedProcess.length, 1);
+  assert.equal(pastedProcess[0].outgoingEdgeId, "");
+  assert.equal(pastedProcess[0].action, processCopySource.action);
+  await page.click("#moreActionsBtn");
+  await page.click("#undoBtn");
+  await page.waitForFunction(() => JSON.parse(document.getElementById("jsonOutput").value).processActions.length === 1);
+
+  // Card-level copy duplicates every action mounted on the card in one step.
+  await page.click("#node-n1");
+  assert.equal(true, (await page.locator("#inspector").innerText()).includes("复制本卡片业务内容"));
+  await page.selectOption('[data-copy-node-target="n1"]', "n3");
+  await page.click('[data-action="copy-node-actions"][data-node-id="n1"]');
+  await page.waitForFunction(() => JSON.parse(document.getElementById("jsonOutput").value)
+    .strategyActions.filter(item => item.nodeId === "n3").length === 1);
+  const nodeCopy = await page.evaluate(() => {
+    const design = JSON.parse(document.getElementById("jsonOutput").value);
+    return {
+      strategyOnN3: design.strategyActions.filter(item => item.nodeId === "n3"),
+      strategyTotal: design.strategyActions.length,
+      processTotal: design.processActions.length,
+    };
+  });
+  assert.equal(nodeCopy.strategyOnN3.length, 1);
+  assert.equal(nodeCopy.strategyOnN3[0].outgoingEdgeId, "");
+  assert.equal(nodeCopy.strategyTotal, 2);
+  assert.equal(nodeCopy.processTotal, 1);
+  await page.click("#moreActionsBtn");
+  await page.click("#undoBtn");
+  await page.waitForFunction(() => JSON.parse(document.getElementById("jsonOutput").value).strategyActions.length === 1);
+
   await page.click("#node-n1");
   const editorInput = page.locator('[data-bind="nodes.n1.subject.name"]');
   const editorBox = await editorInput.boundingBox();
@@ -803,6 +872,32 @@ let browser;
     return design.nodes.find(node => node.localId === "n5").columnId === "c3"
       && !design.validation.errors.some(error => error.code === "NODE_COLUMN_MISSING");
   });
+
+  // Append-import composes a second design without replacing the current one.
+  const beforeAppend = await page.evaluate(() => JSON.parse(document.getElementById("jsonOutput").value));
+  await page.setInputFiles("#appendFile", path.join(root, "examples/contracts/strategy-flow-input-0.8-track-enabled.json"));
+  await page.waitForFunction(before => {
+    const design = JSON.parse(document.getElementById("jsonOutput").value);
+    return design.nodes.length === before.nodes.length + 5;
+  }, beforeAppend);
+  const afterAppend = await page.evaluate(before => {
+    const design = JSON.parse(document.getElementById("jsonOutput").value);
+    const designNodeIds = new Set(design.nodes.map(node => node.localId));
+    return {
+      keptExisting: before.nodes.every(node => designNodeIds.has(node.localId)),
+      noIdCollisions: designNodeIds.size === design.nodes.length,
+      currentStrategyKept: design.strategy.strategyName === before.strategy.strategyName,
+      mergeWarning: design.validation.warnings.some(item => item.code === "MERGE_STRATEGY_FIELD_CONFLICT"),
+      endpointsRemapped: design.edges.every(edge => designNodeIds.has(edge.from) && designNodeIds.has(edge.to)),
+      canvasCardCount: document.querySelectorAll(".node-card").length,
+    };
+  }, beforeAppend);
+  assert.equal(afterAppend.keptExisting, true);
+  assert.equal(afterAppend.noIdCollisions, true);
+  assert.equal(afterAppend.currentStrategyKept, true);
+  assert.equal(afterAppend.mergeWarning, true);
+  assert.equal(afterAppend.endpointsRemapped, true);
+  assert.equal(afterAppend.canvasCardCount, beforeAppend.nodes.length + 5);
 
   assert.deepEqual(issues, []);
   await browser.close();
